@@ -7,6 +7,19 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- A read-only mobile viewer in `Mobile/`, built with Expo (React Native). It signed in
+  through the bearer-token endpoints, kept the tokens in the device's secure storage,
+  refreshed an expired access token once and retried, and signed out on every device
+  through the logout endpoint. It listed the user's projects, showed a project's API
+  summary, latest score with its category breakdown, and recent runs, and showed a run's
+  status, score, evidence coverage, findings, recommendations, failure timelines, and
+  scenario results, with a detail screen for a scenario and for a finding. It shared the
+  web app's response types and label, format, and scoring helpers instead of copying
+  them. The server address came from the build-time `EXPO_PUBLIC_API_URL`, and an account
+  with a pending password change was sent to the web app. `make dev-mobile` started it.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added
