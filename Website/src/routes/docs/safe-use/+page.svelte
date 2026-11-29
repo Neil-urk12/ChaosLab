@@ -27,6 +27,12 @@
 	</li>
 	<li>Use test data and non-production credentials only.</li>
 	<li>
+		ChaosLab keeps the headers and the first 16 KB of the body of every response it receives, and
+		every member of the project can open them from a run's failure timeline. It removes cookies and
+		your target credentials of 8 characters or more before storing them, but nothing else, so any personal data or tokens
+		in your target's responses are kept and shown as they are.
+	</li>
+	<li>
 		Runs execute one scenario at a time by default. You can raise this to five per run, which puts
 		more load on the target.
 	</li>

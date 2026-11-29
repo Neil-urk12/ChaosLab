@@ -86,6 +86,8 @@ public static class GetRun
         List<Event> Events);
 
     public sealed record Event(
+        // The observation's id, for its stored evidence (GetObservation).
+        Guid Id,
         int AttemptNo,
         string RequestMethod,
         string RequestPath,
@@ -104,7 +106,7 @@ public static class GetRun
         execution.Observations
             .OrderBy(observation => observation.RequestStartedAt).ThenBy(observation => observation.AttemptNo)
             .Select(observation => new Event(
-                observation.AttemptNo, observation.RequestMethod, observation.RequestPath,
+                observation.Id, observation.AttemptNo, observation.RequestMethod, observation.RequestPath,
                 observation.RequestStartedAt, observation.DurationMs, observation.ClientStatusCode,
                 observation.UpstreamStatusCode, observation.OutcomeType, observation.ErrorType,
                 observation.Metadata.RootElement.GetProperty("phase").GetString()))
@@ -226,7 +228,7 @@ public static class GetRun
                 Events = execution.Observations
                     .OrderBy(observation => observation.RequestStartedAt).ThenBy(observation => observation.AttemptNo)
                     .Select(observation => new Event(
-                        observation.AttemptNo, observation.RequestMethod, observation.RequestPath,
+                        observation.Id, observation.AttemptNo, observation.RequestMethod, observation.RequestPath,
                         observation.RequestStartedAt, observation.DurationMs, observation.ClientStatusCode,
                         observation.UpstreamStatusCode, observation.OutcomeType, observation.ErrorType,
                         observation.Metadata.RootElement.GetProperty("phase").GetString()))

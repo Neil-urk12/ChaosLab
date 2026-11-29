@@ -216,7 +216,11 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
             db.Add(execution);
             // Inserted out of order: the timeline sorts by request start.
             // The second has no phase, like a row recorded before phases were stored.
-            foreach (var (attempt, at, metadata) in new[] { (2, start.AddSeconds(3), "{}"), (1, start, "{\"phase\":\"fault\"}") })
+            foreach (var (attempt, at, metadata) in new[]
+                     {
+                         (2, start.AddSeconds(3), "{}"),
+                         (1, start, """{"phase":"fault","headers":{"Content-Type":"application/json"},"body":"{\"id\":7}"}""")
+                     })
                 db.Add(new HttpObservation
                 {
                     Id = Guid.NewGuid(), ScenarioExecutionId = execution.Id, AttemptNo = attempt, RequestMethod = "POST",
@@ -242,6 +246,17 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
         Assert.Equal((ScenarioType.DuplicateRequest, "/payments"), (timeline.ScenarioType, timeline.Path));
         Assert.Equal([1, 2], timeline.Events.Select(e => e.AttemptNo));
         Assert.Equal(["fault", null], timeline.Events.Select(e => e.Phase));
+
+        // One request's stored evidence, served only through its own run.
+        var observationUrl = $"{url}/{seeded.LatestRunId}/observations/{timeline.Events[0].Id}";
+        var observation = (await client.GetFromJsonAsync<GetObservation.Response>(observationUrl, Json))!;
+        Assert.Equal(timeline.Events[0].Id, observation.Id);
+        Assert.Equal("""{"id":7}""", observation.Metadata.GetProperty("body").GetString());
+        Assert.Equal("application/json", observation.Metadata.GetProperty("headers").GetProperty("Content-Type").GetString());
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync($"{url}/{run.Previous!.Id}/observations/{timeline.Events[0].Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync($"/api/projects/{seeded.OtherProjectId}/runs/{seeded.LatestRunId}/observations/{timeline.Events[0].Id}")).StatusCode);
 
         // A requested execution without a failing finding has no failure timeline; one already listed is not repeated.
         var linked = (await client.GetFromJsonAsync<GetRun.Response>($"{url}/{seeded.LatestRunId}?timeline={skippedId}", Json))!;

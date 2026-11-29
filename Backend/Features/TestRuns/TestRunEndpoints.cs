@@ -12,6 +12,7 @@ public static class TestRunEndpoints
         runs.MapPost("/", CreateRun.Handle);
         runs.MapGet("/preflight", GetPreflight.Handle);
         runs.MapGet("/{runId:guid}", GetRun.Handle);
+        runs.MapGet("/{runId:guid}/observations/{observationId:guid}", GetObservation.Handle);
         runs.MapPost("/{runId:guid}/cancel", CancelRun.Handle);
 
         // Called by the target, which cannot sign in: the environment's simulator token in the path is the only key,

@@ -293,6 +293,8 @@ export type ObservationOutcome =
 	| 'ProxyError';
 
 export type TimelineEvent = {
+	// The observation's id, for its stored evidence (ObservationDetail).
+	id: string;
 	attemptNo: number;
 	requestMethod: string;
 	requestPath: string;
@@ -304,6 +306,17 @@ export type TimelineEvent = {
 	errorType: string | null;
 	// The runner's step for this request; null when it was not recorded.
 	phase: 'baseline' | 'fault' | 'recovery' | 'readBack' | null;
+};
+
+// Backend/Features/TestRuns/GetObservation: one request's stored evidence, secrets redacted and cookies dropped.
+export type ObservationDetail = {
+	id: string;
+	completedAt: string | null;
+	requestBytes: number | null;
+	responseBytes: number | null;
+	// headers and body are the target's own answer (body: its first 16 KB); clientHeaders and clientBody are what a fault
+	// made the runner see instead. The other keys are the scenario's own (delayMs, mode, credential, dependencyCalls, ...).
+	metadata: Record<string, unknown>;
 };
 
 export type RunTimeline = {

@@ -117,7 +117,7 @@ test('a run opens its results with the stored scores', async ({ page }) => {
 			timelines: [{
 				executionId: 'e1', httpMethod: 'POST', path: '/payments', scenarioType: 'DuplicateRequest', outcome: 'Failed',
 				failureReason: 'record count ≤ 1 · actual 2', completedAt: '2026-11-01T00:00:06Z',
-				events: [{ attemptNo: 1, requestMethod: 'POST', requestPath: '/payments', startedAt: '2026-11-01T00:00:02Z', durationMs: 140,
+				events: [{ id: 'o1', attemptNo: 1, requestMethod: 'POST', requestPath: '/payments', startedAt: '2026-11-01T00:00:02Z', durationMs: 140,
 					clientStatusCode: 201, upstreamStatusCode: 201, outcomeType: 'Forwarded', errorType: null, phase: 'fault' }]
 			}, {
 				executionId: linkedId, httpMethod: 'GET', path: '/payments', scenarioType: 'Throttle429', outcome: 'Degraded',
@@ -125,6 +125,15 @@ test('a run opens its results with the stored scores', async ({ page }) => {
 			}]
 		}
 	})));
+	await page.route(/\/api\/projects\/a\/runs\/a-30\/observations\/o1$/, (route) => route.fulfill({
+		json: {
+			id: 'o1', completedAt: '2026-11-01T00:00:02.140Z', requestBytes: 42, responseBytes: 18,
+			metadata: {
+				phase: 'fault', runnerAttempt: 1, copy: 2, key: 'same',
+				headers: { 'Content-Type': 'application/json' }, body: '{"id":"pay_1"}'
+			}
+		}
+	}));
 	await page.route(/\/api\/projects\/a\/findings\?run=a-30$/, (route) => route.fulfill({
 		json: {
 			runs: [], run: null, findings: [
@@ -150,6 +159,18 @@ test('a run opens its results with the stored scores', async ({ page }) => {
 	await expect(page.getByRole('listitem').filter({ hasText: '2 skipped: The dependency simulator is not set up.' })).toBeVisible();
 	await expect(page.getByText('record count ≤ 1 · actual 2')).toBeVisible();
 	await expect(page.locator('#timeline').getByText('Fault phase starts')).toBeVisible();
+
+	// A request opens its stored evidence below the timeline, and closes again.
+	const request = page.locator('#timeline').getByRole('button', { name: /Attempt 1/ });
+	await request.click();
+	await expect(request).toHaveAttribute('aria-expanded', 'true');
+	const evidence = page.locator('#timeline-event');
+	await expect(evidence.getByText('{"id":"pay_1"}')).toBeVisible();
+	await expect(evidence.getByText('application/json')).toBeVisible();
+	await expect(evidence.getByText('Idempotency key')).toBeVisible();
+	await expect(evidence.getByText('Bytes sent')).toBeVisible();
+	await request.click();
+	await expect(evidence).toHaveCount(0);
 
 	// A finding's "View in timeline" link opens its scenario and asks the API for it.
 	await page.goto(`${origin}/projects/a/runs/a-30?timeline=${linkedId}#timeline`);

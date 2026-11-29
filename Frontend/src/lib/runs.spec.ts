@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TestRunStatus } from './api';
-import { canStartRuns, clockDuration, isGuid, phaseLabel, rerunScenarioIds, confirmationRows, needsConfirmation, compareProblem, dayRange, DEFAULT_DAYS, feedResult, pageWindow, remainingMs, runLabel } from './runs';
+import { canStartRuns, clockDuration, isGuid, observationEvidence, phaseLabel, rerunScenarioIds, confirmationRows, needsConfirmation, compareProblem, dayRange, DEFAULT_DAYS, feedResult, pageWindow, remainingMs, runLabel } from './runs';
 
 const run = (environmentName = 'Staging', scoringVersion = '1.0', status: TestRunStatus = 'Completed') => ({ environmentName, scoringVersion, status });
 
@@ -84,5 +84,23 @@ describe('runs', () => {
 	it('labels the fault start and recovery requests of a timeline', () => {
 		const events = (['baseline', 'fault', 'fault', 'recovery', 'recovery', 'readBack', null] as const).map((phase) => ({ phase }));
 		expect(events.map((_, i) => phaseLabel(events, i))).toEqual(['Baseline', 'Fault phase starts', 'During fault', 'Recovery', 'Recovery', null, null]);
+	});
+
+	it("splits a request's stored evidence into the answer, what the runner saw, and the scenario's details", () => {
+		const shown = observationEvidence({
+			phase: 'fault',
+			headers: { 'Content-Type': 'application/json' },
+			body: '{"id":7}',
+			clientBody: '{"id":',
+			runnerAttempt: 2,
+			invariant: 0,
+			copy: null,
+			dependencyCalls: { total: 1, calls: [{ atMs: 5, method: 'GET', path: '/rates', injected: true }] }
+		});
+		expect(shown.headers).toEqual([['Content-Type', 'application/json']]);
+		expect([shown.body, shown.clientBody, shown.clientHeaders]).toEqual(['{"id":7}', '{"id":', []]);
+		expect(shown.dependencyCalls?.total).toBe(1);
+		expect(shown.details).toEqual([['Runner try', '2'], ['Invariant', '#1']]);
+		expect(observationEvidence({}).body).toBeNull();
 	});
 });

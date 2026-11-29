@@ -22,6 +22,11 @@ by date.
   stack and prints the setup link. It never replaces an existing `.env` or `compose.yaml`, and it
   stops when another folder's install already owns the database. The landing page's install block
   now shows this command, and the Installation page shows the whole script next to the manual steps.
+- Each request in a run's failure timeline opens its stored evidence below the timeline: its timing,
+  the target's status and the one a fault made the runner see, the bytes sent and received, the
+  scenario's own details, the calls the target made to its dependency, and the target's response
+  headers and body next to what the fault replaced them with. Every project member can open it, and
+  the Safe use page now says what is kept and that only target credentials and cookies are removed.
 
 ## [0.3.0] - 2026-11-28
 

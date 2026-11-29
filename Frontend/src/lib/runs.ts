@@ -114,6 +114,40 @@ export function canStartRuns(project: { members: { userId: string; role: Project
 	return role === 'Owner' || role === 'Editor';
 }
 
+// Labels of the scenario's own keys in a request's stored evidence (RunExecutor); an unknown key shows as it is.
+const evidenceLabels: Record<string, string> = {
+	runnerAttempt: 'Runner try',
+	delayMs: 'Delay (ms)',
+	mode: 'Mode',
+	copy: 'Copy',
+	key: 'Idempotency key',
+	credential: 'Credential',
+	sent: 'Credential sent',
+	dependency: 'Dependency',
+	invariant: 'Invariant'
+};
+const shownApart = new Set(['phase', 'headers', 'body', 'clientHeaders', 'clientBody', 'dependencyCalls']);
+
+type DependencyCall = { atMs: number; method: string; path: string; injected: boolean };
+
+// Splits one request's stored evidence (ObservationDetail.metadata) into the target's answer, what a fault made the
+// runner see instead, the calls the target made to its dependency, and the scenario's other details.
+export function observationEvidence(metadata: Record<string, unknown>) {
+	const entries = (value: unknown) => Object.entries((value ?? {}) as Record<string, string>);
+	const calls = metadata.dependencyCalls as { total: number; calls: DependencyCall[] } | undefined;
+	return {
+		headers: entries(metadata.headers),
+		body: typeof metadata.body === 'string' ? metadata.body : null,
+		clientHeaders: entries(metadata.clientHeaders),
+		clientBody: typeof metadata.clientBody === 'string' ? metadata.clientBody : null,
+		dependencyCalls: calls ?? null,
+		details: Object.entries(metadata)
+			.filter(([key, value]) => !shownApart.has(key) && value != null)
+			// The stored invariant is the scenario's 0-based index; people count from 1.
+			.map(([key, value]) => [evidenceLabels[key] ?? key, key === 'invariant' ? `#${Number(value) + 1}` : String(value)] as const)
+	};
+}
+
 // Where a timeline request sits in the experiment. The first fault-phase request starts the phase, whether or not
 // its own answer was faulted (a storm below probability 1 lets some through).
 // Same words as the PDF report (Backend/Features/Reports/ReportDocument.cs PhaseLabel).
