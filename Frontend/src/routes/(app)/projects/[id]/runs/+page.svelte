@@ -150,7 +150,7 @@
 								class={checkboxClass}
 							/>
 						</th>
-						{#each ['Run', 'Status', 'Environment', 'Started by', `Date${zone ? ` · ${zone}` : ''}`, 'Duration', 'Scenarios', 'Evidence coverage'] as heading (heading)}
+						{#each ['Run', 'Status', 'Environment', 'Started by', `Date${zone ? ` · ${zone}` : ''}`, 'Duration', 'Endpoints', 'Scenarios', 'Evidence coverage'] as heading (heading)}
 							<th scope="col" class="px-4 py-4 font-semibold">{heading}</th>
 						{/each}
 						<th scope="col" class="px-5 py-4 text-right font-semibold">Score</th>
@@ -179,6 +179,7 @@
 							<td class="px-4 py-4 text-slate-300">{run.requestedBy}</td>
 							<td class="px-4 py-4 whitespace-nowrap text-slate-300">{dateTime(run.startedAt ?? run.createdAt)}</td>
 							<td class="px-4 py-4 text-slate-300">{duration(run.startedAt, run.completedAt ?? (run.status === 'Running' ? new Date().toISOString() : null))}</td>
+							<td class="px-4 py-4 text-slate-300">{run.endpointsTested}</td>
 							<td class="px-4 py-4 whitespace-nowrap text-slate-300">{run.completedScenarios} / {run.totalScenarios}{#if run.failedScenarios}<span class="text-rose-300"> · {run.failedScenarios} failed</span>{/if}</td>
 							<td class="px-4 py-4 text-slate-300">
 								{#if run.evidenceCoverage != null && !active(run)}

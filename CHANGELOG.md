@@ -15,6 +15,7 @@ by date.
   failed before but were not judged again, so a check that was skipped never looks fixed.
 - Failure timelines on the run results page and in the PDF report label each request's step: baseline,
   the fault phase's start, during the fault, recovery, or read-back.
+- The test run history shows how many endpoints each run tests, counted from the run's scenarios.
 
 ## [0.3.0] - 2026-11-28
 

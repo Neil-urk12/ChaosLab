@@ -34,6 +34,8 @@ public static partial class ListRuns
         int TotalScenarios,
         // Also counted in CompletedScenarios, which counts every scenario the runner finished.
         int FailedScenarios,
+        // Distinct endpoints among the run's scenarios, known from the moment the run is queued.
+        int EndpointsTested,
         string RequestedBy,
         DateTimeOffset CreatedAt,
         DateTimeOffset? StartedAt,
@@ -110,6 +112,7 @@ public static partial class ListRuns
                 row.Run.Id, row.Number, EnvironmentName = row.Run.Environment.Name, row.Run.Status,
                 row.Run.CompletedScenarios, row.Run.TotalScenarios,
                 FailedScenarios = row.Run.ScenarioExecutions.Count(execution => execution.Status == ScenarioExecutionStatus.Failed),
+                EndpointsTested = row.Run.ScenarioExecutions.Select(execution => execution.EndpointId).Distinct().Count(),
                 RequestedBy = row.Run.RequestedBy.DisplayName,
                 row.Run.CreatedAt, row.Run.StartedAt, row.Run.CompletedAt, row.Run.ResilienceScore,
                 PreviousScore = row.Run.ResilienceScore == null || row.Run.CompletedAt == null
@@ -133,7 +136,7 @@ public static partial class ListRuns
             await runs.Select(run => run.ScoringVersion).Distinct().OrderBy(version => version).ToListAsync(cancellationToken),
             rows.Select(run => new Row(
                 run.Id, run.Number, run.EnvironmentName, run.Status, run.CompletedScenarios, run.TotalScenarios, run.FailedScenarios,
-                run.RequestedBy, run.CreatedAt, run.StartedAt, run.CompletedAt, run.ResilienceScore, run.PreviousScore,
+                run.EndpointsTested, run.RequestedBy, run.CreatedAt, run.StartedAt, run.CompletedAt, run.ResilienceScore, run.PreviousScore,
                 run.ScoringVersion, run.FailureMessage,
                 // Halves round up, as the results page and Scorer round them.
                 run.EvidenceCoverage is { } coverage ? (int)Math.Round(coverage, MidpointRounding.AwayFromZero) : null)).ToList()));

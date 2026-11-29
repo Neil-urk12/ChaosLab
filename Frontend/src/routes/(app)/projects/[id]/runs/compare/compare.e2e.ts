@@ -44,7 +44,7 @@ async function mockApi(page: Page, environment = 'Staging', status = 'Completed'
 			});
 		if (path === '/api/projects/p/runs') {
 			const row = (n: number, score: number) => ({
-				...detail(n, score), failedScenarios: 0, previousScore: null
+				...detail(n, score), failedScenarios: 0, endpointsTested: 1, previousScore: null
 			});
 			return route.fulfill({
 				json: { total: 2, matched: 2, page: 1, pageSize: 20, environments: ['Staging'], scoringVersions: ['1.0'], runs: [row(2, 75), row(1, 60)] }

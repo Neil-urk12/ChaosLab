@@ -251,6 +251,7 @@ export type RunHistoryRow = {
 	totalScenarios: number;
 	// Also counted in completedScenarios.
 	failedScenarios: number;
+	endpointsTested: number;
 	requestedBy: string;
 	createdAt: string;
 	startedAt: string | null;

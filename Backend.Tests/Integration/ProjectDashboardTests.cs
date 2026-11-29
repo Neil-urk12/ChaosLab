@@ -104,6 +104,26 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
         await using var factory = new BackendFactory(database);
         using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
         var seeded = await SeedAsync(factory, client);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            // Both seeded scenarios share one endpoint; one more on another endpoint makes two endpoints tested.
+            var scenarios = await db.ChaosScenarios.Where(row => row.Endpoint.ApiSpec.ProjectId == seeded.ProjectId).ToListAsync();
+            var otherEndpointId = await db.ResilienceFindings
+                .Where(row => row.TestRunId == seeded.LatestRunId && row.EndpointId != scenarios[0].EndpointId)
+                .Select(row => row.EndpointId).FirstAsync();
+            var other = new ChaosScenario
+            {
+                Id = Guid.NewGuid(), EndpointId = otherEndpointId, ScenarioType = ScenarioType.Latency, Parameters = JsonDocument.Parse("{}")
+            };
+            db.Add(other);
+            db.AddRange(scenarios.Append(other).Select((scenario, index) => new ScenarioExecution
+            {
+                Id = Guid.NewGuid(), TestRunId = seeded.LatestRunId, EndpointId = scenario.EndpointId, ScenarioId = scenario.Id,
+                SequenceNo = index + 1, ScenarioType = scenario.ScenarioType, Parameters = JsonDocument.Parse("{}")
+            }));
+            await db.SaveChangesAsync();
+        }
 
         var url = $"/api/projects/{seeded.ProjectId}/runs";
         async Task<ListRuns.Response> Get(string query = "") =>
@@ -120,6 +140,7 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
         Assert.Equal((seeded.LatestRunId, 78m, 70m), (runs[1].Id, runs[1].Score, runs[1].PreviousScore));
         // The stored coverage, rounded: not counted from the findings, which are all scored here.
         Assert.Equal(67, runs[1].EvidenceCoverage);
+        Assert.Equal([0, 2, 0], runs.Select(run => run.EndpointsTested));
         Assert.Null(runs[2].PreviousScore);
         // Scored before coverage was stored.
         Assert.Null(runs[2].EvidenceCoverage);

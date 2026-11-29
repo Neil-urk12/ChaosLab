@@ -13,7 +13,7 @@ function project(id: string) {
 function run(projectId: string, number: number) {
 	return {
 		id: `${projectId}-${number}`, number, environmentName: 'Staging', status: 'Completed',
-		completedScenarios: 1, totalScenarios: 1, failedScenarios: 0, requestedBy: 'Initial Administrator',
+		completedScenarios: 1, totalScenarios: 1, failedScenarios: 0, endpointsTested: 3, requestedBy: 'Initial Administrator',
 		createdAt: '2026-11-01T00:00:00Z', startedAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:01:00Z',
 		score: 80, previousScore: null, scoringVersion: '1', failureMessage: null, evidenceCoverage: 100
 	};
@@ -135,6 +135,8 @@ test('a run opens its results with the stored scores', async ({ page }) => {
 	}));
 
 	await page.goto(`${origin}/projects/a/runs`);
+	await expect(page.getByRole('columnheader', { name: 'Endpoints' })).toBeVisible();
+	await expect(page.getByRole('row', { name: /RUN-030 .* 3 1 \/ 1/ })).toBeVisible();
 	await page.getByRole('link', { name: 'RUN-030' }).click();
 	await expect(page).toHaveURL(`${origin}/projects/a/runs/a-30`);
 	await expect(page.getByRole('heading', { name: 'RUN-030 results' })).toBeVisible();
