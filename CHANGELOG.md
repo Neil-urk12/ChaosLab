@@ -16,6 +16,12 @@ by date.
 - Failure timelines on the run results page and in the PDF report label each request's step: baseline,
   the fault phase's start, during the fault, recovery, or read-back.
 - The test run history shows how many endpoints each run tests, counted from the run's scenarios.
+- An install script, served by the public site at `/install.sh`, installs the current release with one
+  command on Linux and macOS. It checks for Docker or Podman with Compose, `curl` and `openssl`,
+  creates a `chaoslab` folder with the release's `compose.yaml` and a generated `.env`, starts the
+  stack and prints the setup link. It never replaces an existing `.env` or `compose.yaml`, and it
+  stops when another folder's install already owns the database. The landing page's install block
+  now shows this command, and the Installation page shows the whole script next to the manual steps.
 
 ## [0.3.0] - 2026-11-28
 

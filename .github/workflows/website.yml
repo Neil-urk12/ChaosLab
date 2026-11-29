@@ -34,6 +34,7 @@ jobs:
           cache-dependency-path: Website/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+      - run: sh src/lib/install.test.sh
       - run: pnpm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}

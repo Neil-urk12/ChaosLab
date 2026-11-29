@@ -6,8 +6,10 @@
 		fromSourceStart,
 		imageInstall,
 		imageInstallPowerShell,
+		installScript,
 		release,
-		repoUrl
+		repoUrl,
+		scriptInstall
 	} from '$lib/site';
 </script>
 
@@ -30,7 +32,18 @@
 	<li><code>curl</code> and <code>openssl</code>, or PowerShell on Windows</li>
 </ul>
 
-<h3>Quick version</h3>
+<h3 id="install-script">With the install script</h3>
+<CodeBlock code={scriptInstall} label="Copy the install command" />
+<p>
+	On Linux and macOS, this one command installs {release}. The script checks for the tools above,
+	creates a <code>chaoslab</code> folder in the current one, downloads the {release}
+	<code>compose.yaml</code> into it, creates <code>.env</code>, starts the stack and prints the setup
+	link. It keeps an existing <code>compose.yaml</code> and <code>.env</code>, so running it again from the
+	same place reuses the same instance. It uses no <code>sudo</code> and sends nothing anywhere. This is the whole script:
+</p>
+<CodeBlock code={installScript} label="Copy the install script" />
+
+<h3 id="by-hand">By hand</h3>
 <CodeBlock code={imageInstall} label="Copy the install commands" />
 <p>On Windows, in PowerShell:</p>
 <CodeBlock code={imageInstallPowerShell} label="Copy the PowerShell install commands" />
@@ -45,7 +58,7 @@
 <ol>
 	<li>
 		Create a folder for the instance and download the {release} <code>compose.yaml</code> into it. The
-		quick version stops if a <code>chaoslab</code> folder already exists.
+		commands above stop if a <code>chaoslab</code> folder already exists.
 	</li>
 	<li>
 		Create <code>.env</code> next to it, once, with a generated credentials key and database password.

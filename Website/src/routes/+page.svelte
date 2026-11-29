@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import CodeBlock from '$lib/CodeBlock.svelte';
-	import { imageInstall, release, repoUrl } from '$lib/site';
+	import { release, repoUrl, scriptInstall } from '$lib/site';
 
 	const pipeline = [
 		['Import', 'Paste, upload or fetch an OpenAPI 3.x spec.'],
@@ -66,13 +66,19 @@
 		>
 			Install {release} with Docker or Podman
 		</p>
-		<CodeBlock code={imageInstall} label="Copy the install commands" />
+		<CodeBlock code={scriptInstall} label="Copy the install command" />
 		<p class="mt-3 text-[12px] text-slate-500">
-			Needs Docker or Podman with Compose, <code>curl</code> and <code>openssl</code>. With Podman, write
-			<code>podman compose</code>, which needs <code>podman-compose</code> or
-			<code>docker-compose</code> installed. Open the setup link from the logs at
-			<code>http://localhost:8080</code>; <kbd>Ctrl</kbd>+<kbd>C</kbd> stops following the logs and
-			leaves ChaosLab running. Windows and from-source steps are in the installation guide.
+			Needs Docker with Compose, or Podman with <code>podman-compose</code> or
+			<code>docker-compose</code>, plus <code>curl</code> and <code>openssl</code>. It creates a
+			<code>chaoslab</code> folder, starts ChaosLab on <code>http://localhost:8080</code> and prints the
+			setup link, without <code>sudo</code>. On Windows, install by hand.
+			<a href="{resolve('/docs/installation')}#install-script" class="underline underline-offset-2"
+				>Read the script</a
+			>
+			·
+			<a href="{resolve('/docs/installation')}#by-hand" class="underline underline-offset-2"
+				>Install by hand</a
+			>
 		</p>
 		<div class="mt-5 flex flex-wrap gap-3 text-[13px]">
 			<a

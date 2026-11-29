@@ -1,4 +1,6 @@
-export const repoUrl = 'https://github.com/Neil-urk12/ChaosLab';
+import installTemplate from './install.sh?raw';
+
+export const repoUrl ='https://github.com/Neil-urk12/ChaosLab';
 
 // Sidebar order of the docs pages (FeaturesFlow 2.0).
 export const docsPages = [
@@ -12,6 +14,11 @@ export const docsPages = [
 // The release whose compose.yaml the install commands download. Bump it with each release tag.
 export const release = 'v0.3.0';
 const composeUrl = `https://raw.githubusercontent.com/Neil-urk12/ChaosLab/${release}/compose.yaml`;
+
+// The install script as served at /install.sh (routes/install.sh), pinned to the release above.
+export const installScript = installTemplate.replace('__RELEASE__', release);
+// shortcut: the deployed address is written out, since the build only knows the base path; change it if the site moves.
+export const scriptInstall = 'curl -fsSL https://neil-urk12.github.io/ChaosLab/install.sh | sh';
 
 // The image install, in the hero and on the Installation page (FeaturesFlow 2.0). One && chain: mkdir
 // fails on an existing chaoslab/ folder, so a pasted copy never replaces a kept .env and its credentials key.
