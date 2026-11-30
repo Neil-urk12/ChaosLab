@@ -748,6 +748,99 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         Assert.Equal(100m, project.Latest.Breakdown!.Single(c => c.Category == ScoringCategory.Timeout).Score);
     }
 
+    // Score validation (PROJECT.md 14.4): the same scenarios against the same target score the same.
+    [Fact]
+    public async Task Repeated_runs_against_the_same_target_get_the_same_score()
+    {
+        using var listener = StartTarget(new ConcurrentQueue<Received>(), out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl);
+        var picked = await PickValidationSetAsync(client, projectId, scenarios);
+
+        var first = await RunAndReadAsync(factory, client, projectId, picked);
+        // Mixed outcomes, so the comparison covers more than one kind: the drops pass, and the expired credential is
+        // accepted, which fails.
+        Assert.NotNull(first.Score);
+        Assert.Contains(first.Findings, f => f.Outcome == ResilienceFindingOutcome.Passed);
+        Assert.Contains(first.Findings, f => f.Outcome == ResilienceFindingOutcome.Failed);
+        for (var repeat = 0; repeat < 2; repeat++)
+        {
+            var again = await RunAndReadAsync(factory, client, projectId, picked);
+            Assert.Equal((first.Score, first.Coverage), (again.Score, again.Coverage));
+            Assert.Equal(first.Categories, again.Categories);
+            Assert.Equal(first.Findings, again.Findings);
+        }
+    }
+
+    // Score validation (PROJECT.md 14.4): a target that handles one fault worse scores lower, in that
+    // fault's category only, and the drop traces to the one finding that changed.
+    [Fact]
+    public async Task A_target_that_breaks_after_a_dropped_request_scores_lower_in_timeout_only()
+    {
+        using var healthyTarget = StartTarget(new ConcurrentQueue<Received>(), out var healthyUrl);
+        var orders = 0;
+        // POST /orders answers its baseline, then 500 to everything after: the write endpoint broke on the dropped request.
+        using var brokenTarget = StartTarget(new ConcurrentQueue<Received>(), out var brokenUrl,
+            () => Task.FromResult(Interlocked.Increment(ref orders) == 1 ? 201 : 500));
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (healthyProject, healthyScenarios) = await SetUpAsync(client, healthyUrl);
+        var (brokenProject, brokenScenarios) = await SetUpAsync(client, brokenUrl);
+
+        var healthy = await RunAndReadAsync(factory, client, healthyProject, await PickValidationSetAsync(client, healthyProject, healthyScenarios));
+        var broken = await RunAndReadAsync(factory, client, brokenProject, await PickValidationSetAsync(client, brokenProject, brokenScenarios));
+
+        Assert.True(broken.Score < healthy.Score, $"{broken.Score} is not below {healthy.Score}");
+        Assert.Equal(healthy.Coverage, broken.Coverage);
+        Scorer.CategoryScore TimeoutOf(RunResult run) => run.Categories.Single(c => c.Category == ScoringCategory.Timeout);
+        Assert.Equal((100m, 50m), (TimeoutOf(healthy).Score, TimeoutOf(broken).Score));
+        Assert.Equal(healthy.Categories.Where(c => c.Category != ScoringCategory.Timeout),
+            broken.Categories.Where(c => c.Category != ScoringCategory.Timeout));
+        Assert.Equal(healthy.Findings.Count, broken.Findings.Count);
+        var changed = healthy.Findings.Zip(broken.Findings).Where(pair => pair.First != pair.Second).ToList();
+        var (before, after) = Assert.Single(changed);
+        Assert.Equal(("POST /orders TimeoutDrop", ResilienceFindingOutcome.Passed, ResilienceFindingOutcome.Failed),
+            (before.Scenario, before.Outcome, after.Outcome));
+    }
+
+    private sealed record RunResult(
+        decimal? Score, decimal? Coverage, List<Scorer.CategoryScore> Categories,
+        List<(string Scenario, ResiliencePattern Pattern, ResilienceFindingOutcome Outcome, RecommendationSeverity Severity)> Findings);
+
+    // The scenarios the score validation runs, by id, each with a label that is the same in every project.
+    private static async Task<Dictionary<Guid, string>> PickValidationSetAsync(HttpClient client, Guid projectId, List<GetScenarios.Row> scenarios)
+    {
+        var picked = new[]
+        {
+            ("GET", "/orders/{id}", ScenarioType.Latency), ("GET", "/orders/{id}", ScenarioType.TimeoutDrop),
+            ("POST", "/orders", ScenarioType.TimeoutDrop), ("GET", "/orders/{id}", ScenarioType.AuthExpiry)
+        }.ToDictionary(
+            pick => scenarios.Single(s => s.HttpMethod == pick.Item1 && s.Path == pick.Item2 && s.Type == pick.Item3).Id,
+            pick => $"{pick.Item1} {pick.Item2} {pick.Item3}");
+        await SetParametersAsync(client, projectId, picked.Single(p => p.Value.EndsWith("Latency")).Key, new { delayMs = 10 });
+        return picked;
+    }
+
+    private static async Task<RunResult> RunAndReadAsync(
+        BackendFactory factory, HttpClient client, Guid projectId, Dictionary<Guid, string> scenarios)
+    {
+        var runId = await CreateRunAsync(client, projectId, scenarios.Keys.ToList());
+        Assert.True(await ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services).TickAsync(CancellationToken.None));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var run = await db.TestRuns.AsNoTracking().SingleAsync(r => r.Id == runId);
+        Assert.Equal(TestRunStatus.Completed, run.Status);
+        var findings = await db.ResilienceFindings.AsNoTracking().Where(f => f.TestRunId == runId)
+            .Select(f => new { f.ScenarioExecution!.ScenarioId, f.Pattern, f.Outcome, f.Severity }).ToListAsync();
+        return new(run.ResilienceScore, run.EvidenceCoverage,
+            run.CategoryScores!.Deserialize<List<Scorer.CategoryScore>>(JsonSerializerOptions.Web)!,
+            findings.Select(f => (scenarios[f.ScenarioId], f.Pattern, f.Outcome, f.Severity))
+                .OrderBy(f => f.Item1).ThenBy(f => f.Pattern).ToList());
+    }
+
     [Fact]
     public async Task Runs_cancelled_while_queued_never_start_and_their_scenarios_are_skipped()
     {
