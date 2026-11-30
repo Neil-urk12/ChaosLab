@@ -412,6 +412,16 @@ The weights are fixed and recorded before evaluation as scoring version `1.0` (s
 
 How baselines affect evaluation, and whether severity caps the score (for example a Critical failure limiting the maximum), are **[Open]**.
 
+## 14.4 Validation
+
+The score must be repeatable, sensitive to the defects it claims to measure, and explainable by the raw observations behind it (open decision 12, decided 30 November 2026).
+
+1. **Repeatability.** The same scenarios with the same configuration against a target that behaves the same give the same score, evidence coverage, category scores, and finding outcomes. Checked by the integration test `Repeated_runs_against_the_same_target_get_the_same_score`: three runs against a deterministic local target. Against a real test target, the timing rules (section 12.3, decision 11) and the target's own variability can change outcomes between runs, so the evaluation runs each workload at least five times and reports the range of the overall score and which findings changed. A score that moves between identical runs is reported with its spread, not averaged into one number.
+2. **Sensitivity.** A target that handles one fault worse scores lower, in that fault's category only, and the drop traces to the findings that changed. Checked by `A_target_that_breaks_after_a_dropped_request_scores_lower_in_timeout_only`: one recovery request answered with 500 instead of a success moves Timeout from 100 to 50 and leaves the other categories unchanged. The evaluation seeds known defects into the test target one at a time (for example an endpoint that fails after a dropped connection, or one that accepts an expired credential) and confirms each lowers the expected category.
+3. **Relation to raw metrics.** Each run keeps its observations: status codes, durations, and errors per request. The evaluation reports the score next to the error rate and latency of the faulted and recovery requests of the same runs, and explains every run where they disagree, for example an Inconclusive finding beside a slow response.
+
+The authorized test environment and the workloads the evaluation uses are open decision 18.
+
 ---
 
 # 15. Findings, Recommendations, and Reports
@@ -703,7 +713,7 @@ Then add the remaining primitives to the same pipeline, starting with the straig
 9. Confirm per-outcome points (Pass 100, Degraded 50, Fail 0).
 10. Whether severity caps the score; how baselines affect evaluation.
 11. Final list of invariant assertion types and the read-back mechanism.
-12. Score sensitivity, repeatability, and relation to raw metrics: validation plan.
+12. ~~Score sensitivity, repeatability, and relation to raw metrics: validation plan.~~ Decided 30 November 2026: section 14.4.
 
 **Product**
 
@@ -779,6 +789,7 @@ Decisions confirmed on 30 November 2026:
 | Topic | Decision |
 |---|---|
 | Report retention (open decision 16) | PDF reports are kept until an owner or editor deletes a version from the run results page; nothing deletes them automatically. Reports are generated only on request, so storage grows slowly, and an automatic rule could remove a version someone still needs as evidence. Revisit when report storage becomes a problem in a real install. Rejected for V1: keeping the latest N versions per run, and deleting reports after a set number of days. |
+| Score validation (open decision 12) | Repeatability, sensitivity, and the relation to raw metrics are checked as in section 14.4: two integration tests against a deterministic local target, and in the evaluation, repeated runs (at least five per workload) with the score's spread reported, defects seeded one at a time, and the score shown beside error rate and latency. Rejected: averaging repeated runs into one score, which hides an unstable result. |
 
 ---
 
