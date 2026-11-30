@@ -713,7 +713,7 @@ Then add the remaining primitives to the same pipeline, starting with the straig
 
 **Security and data**
 
-16. Encrypted secret storage, redaction, retention, and telemetry sanitization details.
+16. Encrypted secret storage, redaction, retention, and telemetry sanitization details. Report retention decided 30 November 2026: manual deletion only (section 26).
 
 **Research and defense**
 
@@ -773,6 +773,12 @@ Decisions confirmed on 28 November 2026:
 |---|---|
 | Breaker stuck open counts once (open decision 19) | Once a Dependency failure's breaker opened, the isolation finding is judged on the faulted request alone and recovery is left to the Circuit Breaker finding (section 12.3, decision 10). Rejected: keeping both findings, which scored one cause twice (Fail and Degraded) with two recommendations, and making Breaker Stuck Open a Fail. |
 | Direct-request thresholds (open decision 8) | Latency, which only delays the runner's own request, is judged like the other faults only the runner sees: Fail or Inconclusive, never Pass. The slow rule (three times the baseline and more than one second) and the Timeout / Drop and Duplicate Request rules are confirmed as they were (section 12.3, decision 11). Rejected: keeping Latency's Pass, which every healthy target got without being tested, and a stricter slow rule (twice the baseline and 500 ms), which flags noisy test environments. |
+
+Decisions confirmed on 30 November 2026:
+
+| Topic | Decision |
+|---|---|
+| Report retention (open decision 16) | PDF reports are kept until an owner or editor deletes a version from the run results page; nothing deletes them automatically. Reports are generated only on request, so storage grows slowly, and an automatic rule could remove a version someone still needs as evidence. Revisit when report storage becomes a problem in a real install. Rejected for V1: keeping the latest N versions per run, and deleting reports after a set number of days. |
 
 ---
 
