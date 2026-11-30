@@ -19,6 +19,9 @@ by date.
   web app's response types and label, format, and scoring helpers instead of copying
   them. The server address came from the build-time `EXPO_PUBLIC_API_URL`, and an account
   with a pending password change was sent to the web app. `make dev-mobile` started it.
+- Website: the installation docs gained a Licenses section. It said which organisations
+  that install ChaosLab needed their own QuestPDF license: publicly traded companies,
+  government agencies, and anyone writing their own code against QuestPDF.
 
 ### Changed
 

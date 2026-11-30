@@ -157,3 +157,12 @@
 	<code>make clean-data</code> deletes the database and the reports volume for good. Reports generated
 	through <code>make start</code> are in <code>Backend/reports/</code>; delete that folder yourself.
 </p>
+
+<h2>Licenses</h2>
+<p>
+	ChaosLab is AGPL-3.0. Its PDF reports are rendered with
+	<a href="https://www.questpdf.com/license/">QuestPDF</a> under the QuestPDF Community License, which also
+	covers most organisations that install ChaosLab, because their own code never calls QuestPDF. A
+	publicly traded company, a government agency, or an organisation that writes its own code against
+	QuestPDF needs its own QuestPDF license. Check QuestPDF's current terms if you are unsure.
+</p>

@@ -791,6 +791,12 @@ Decisions confirmed on 30 November 2026:
 | Report retention (open decision 16) | PDF reports are kept until an owner or editor deletes a version from the run results page; nothing deletes them automatically. Reports are generated only on request, so storage grows slowly, and an automatic rule could remove a version someone still needs as evidence. Revisit when report storage becomes a problem in a real install. Rejected for V1: keeping the latest N versions per run, and deleting reports after a set number of days. |
 | Score validation (open decision 12) | Repeatability, sensitivity, and the relation to raw metrics are checked as in section 14.4: two integration tests against a deterministic local target, and in the evaluation, repeated runs (at least five per workload) with the score's spread reported, defects seeded one at a time, and the score shown beside error rate and latency. Rejected: averaging repeated runs into one score, which hides an unstable result. |
 
+Decisions confirmed on 1 December 2026:
+
+| Topic | Decision |
+|---|---|
+| QuestPDF license (NEI-65) | Read against QuestPDF's license terms, version 3.0, effective 6 July 2026. ChaosLab stays on the Community License as an open-source project under an OSI-approved license. A self-hosting organisation whose own code never calls QuestPDF is a transitive user and is covered at any revenue, except that publicly traded companies and government agencies are excluded regardless of revenue. Those, and anyone who writes their own code against QuestPDF, need a QuestPDF license; the installation docs say so. A paid managed service is ordinary commercial use (PDF reports are one feature, not a competing PDF service), so it needs a paid license once the organisation running it has USD 1,000,000 or more in annual gross revenue or is publicly traded, with a 90-day transition period; it must not rely on the open-source category, which excludes projects structured to let a commercial entity avoid fees. No attribution is required. QuestPDF's own notices must not be removed. Revisit when the terms change or before launching a managed service. |
+
 ---
 
 # 27. Positioning, Difference From Other Tools, and Defense Guardrails

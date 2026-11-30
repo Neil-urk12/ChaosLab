@@ -32,8 +32,8 @@ public static class ReportDocument
     private static readonly ScenarioType[] RunnerOnlyFaults =
         [ScenarioType.ServerErrorStorm, ScenarioType.Throttle429, ScenarioType.MalformedJson, ScenarioType.EmptyResponse];
 
-    // The Community license covers individuals, academic and open-source use, and organisations under USD 1M annual
-    // revenue (questpdf.com/license). Anyone else who deploys ChaosLab needs their own QuestPDF license.
+    // Community license (questpdf.com/license, v3.0): ChaosLab qualifies as an OSI open-source project, and most
+    // self-hosters as transitive users. Who needs a paid license is in PROJECT.md section 26 (QuestPDF license).
     static ReportDocument() => QuestPDF.Settings.License = LicenseType.Community;
 
     public static string RunLabel(int number) => $"RUN-{number:000}";
