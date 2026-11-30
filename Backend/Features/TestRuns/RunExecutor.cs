@@ -116,7 +116,6 @@ public sealed class RunExecutor(
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var taken = await RunNextAsync(db, cancellationToken);
         var now = time.GetUtcNow();
-        // shortcut: no index serves Status = Queued, so this reads every execution on each tick; add a partial index when history grows.
         await db.ScenarioExecutions
             .Where(execution => execution.Status == ScenarioExecutionStatus.Queued
                 && execution.TestRun.Status != TestRunStatus.Queued && execution.TestRun.Status != TestRunStatus.Running)

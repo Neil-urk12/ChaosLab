@@ -14,6 +14,12 @@ by date.
 - Spec page: filter endpoints by HTTP method, and set the testing choice of every endpoint the search and filters
   match in one action, e.g. mark all write operations Never test.
 
+### Changed
+
+- The run executor's check for scenarios left Queued by a finished run uses a partial index (migration
+  `AddQueuedExecutionIndex`) instead of reading every stored scenario execution each poll, so it stays fast as
+  run history grows.
+
 ### Fixed
 
 - API: an endpoint's testing choice no longer accepts a number that isn't one of the choices.

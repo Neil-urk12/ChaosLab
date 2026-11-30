@@ -743,6 +743,10 @@ namespace Backend.Infrastructure.Data.Migrations
 
                     b.HasIndex("EndpointId");
 
+                    b.HasIndex("TestRunId")
+                        .HasDatabaseName("IX_ScenarioExecutions_TestRunId_Queued")
+                        .HasFilter("\"Status\" = 0");
+
                     b.HasIndex("ScenarioId", "EndpointId");
 
                     b.HasIndex("TestRunId", "SequenceNo")

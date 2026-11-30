@@ -180,6 +180,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .HasForeignKey(x => new { x.ScenarioId, x.EndpointId })
                 .HasPrincipalKey(x => new { x.Id, x.EndpointId }).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.TestRunId, x.SequenceNo }).IsUnique();
+            // Serves RunExecutor's per-tick sweep of Queued executions; 0 is ScenarioExecutionStatus.Queued.
+            entity.HasIndex(x => x.TestRunId).HasDatabaseName("IX_ScenarioExecutions_TestRunId_Queued")
+                .HasFilter("\"Status\" = 0");
             entity.Property(x => x.Parameters).HasColumnType("jsonb");
             entity.Property(x => x.Invariants).HasColumnType("jsonb");
             entity.Property(x => x.TestValues).HasColumnType("jsonb");
