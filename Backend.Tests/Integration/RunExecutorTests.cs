@@ -735,7 +735,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         Assert.Equal(new Scorer.CategoryScore(ScoringCategory.Timeout, 20, 100m, 2, 1), categories.Single(c => c.Category == ScoringCategory.Timeout));
         Assert.Equal(new Scorer.CategoryScore(ScoringCategory.Idempotency, 10, null, 1, 1), categories.Single(c => c.Category == ScoringCategory.Idempotency));
         // Categories are stored by name.
-        Assert.Equal("Timeout", run.CategoryScores.RootElement[0].GetProperty("category").GetString());
+        Assert.Equal("Timeout", run.CategoryScores!.RootElement[0].GetProperty("category").GetString());
 
         // Only the endpoint with scored findings gets an endpoint score.
         var endpoint = await db.EndpointResults.AsNoTracking().Include(r => r.Endpoint).SingleAsync(r => r.TestRunId == runId);

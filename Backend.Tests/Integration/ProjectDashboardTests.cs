@@ -267,7 +267,7 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
         // A finished run lists every scenario in run order, and each one opens on its own, failing or not.
         Assert.Null(run.Live);
         Assert.Equal([timeline.ExecutionId, skippedId], run.Scenarios!.Select(s => s.ExecutionId));
-        Assert.Equal(ScenarioExecutionStatus.Skipped, run.Scenarios[1].Status);
+        Assert.Equal(ScenarioExecutionStatus.Skipped, run.Scenarios![1].Status);
         var scenarioUrl = $"{url}/{seeded.LatestRunId}/scenarios";
         var skipped = (await client.GetFromJsonAsync<GetScenario.Response>($"{scenarioUrl}/{skippedId}", Json))!;
         Assert.Equal((2, ScenarioExecutionStatus.Skipped, ScenarioType.Latency), (skipped.RunNumber, skipped.Status, skipped.Timeline.ScenarioType));
