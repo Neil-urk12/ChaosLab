@@ -113,6 +113,8 @@
 		'text-slate-400';
 
 	let filter = $state<EndpointTesting | 'All'>('All');
+	// Selected HTTP methods; none selected shows every method.
+	let methods = $state<string[]>([]);
 	let search = $state('');
 	let pageNo = $state(1);
 	let saveError = $state('');
@@ -121,11 +123,13 @@
 
 	const endpoints = $derived((spec?.endpoints ?? []).map((e) => ({ ...e, testing: overrides[e.id] ?? e.testing })));
 	const count = (testing: EndpointTesting) => endpoints.filter((e) => e.testing === testing).length;
+	const specMethods = $derived([...new Set(endpoints.map((e) => e.httpMethod))]);
 	const matches = $derived.by(() => {
 		const query = search.trim().toLowerCase();
 		return endpoints.filter(
 			(e) =>
 				(filter === 'All' || e.testing === filter) &&
+				(methods.length === 0 || methods.includes(e.httpMethod)) &&
 				(!query || e.path.toLowerCase().includes(query) || e.operationId?.toLowerCase().includes(query))
 		);
 	});
@@ -133,10 +137,13 @@
 	const shown = $derived(matches.slice((Math.min(pageNo, pages) - 1) * PAGE_SIZE, Math.min(pageNo, pages) * PAGE_SIZE));
 	const changed = $derived(spec?.changes ? spec.changes.added + spec.changes.modified + spec.changes.removed.length : 0);
 
+	// Row saves in flight; Apply waits for them so a late row result can't undo or override the bulk change.
+	let rowSaves = $state(0);
 	async function setTesting(id: string, testing: EndpointTesting) {
 		const before = overrides[id];
 		overrides[id] = testing;
 		saveError = '';
+		rowSaves++;
 		try {
 			const res = await fetch(`${api}/endpoints/${id}`, {
 				method: 'PATCH',
@@ -147,10 +154,32 @@
 		} catch (e) {
 			if (before) overrides[id] = before;
 			else delete overrides[id];
+			const status = e instanceof Error ? e.message : '';
 			saveError =
-				e instanceof Error && e.message === '403'
+				status === '403'
 					? 'Only project owners and editors can change testing.'
-					: 'Could not save the testing choice. Try again.';
+					: status === '409'
+						? "This endpoint isn't in the current specification. Reload to see it."
+						: 'Could not save the testing choice. Try again.';
+		} finally {
+			rowSaves--;
+		}
+	}
+
+	// Applies one choice to every endpoint the search and filters match, across all pages.
+	let bulkTesting = $state<EndpointTesting>('NeverTest');
+	let bulkBusy = $state(false);
+	async function setMatchingTesting() {
+		const ids = matches.map((e) => e.id);
+		const before = { ...overrides };
+		for (const id of ids) overrides[id] = bulkTesting;
+		bulkBusy = true;
+		saveError = '';
+		const error = await send(`${api}/endpoints`, 'PATCH', { endpointIds: ids, testing: bulkTesting });
+		bulkBusy = false;
+		if (error) {
+			overrides = before;
+			saveError = error;
 		}
 	}
 
@@ -443,8 +472,30 @@
 						>{label}</button>
 					{/each}
 				</div>
+				<div role="group" aria-label="Filter by method" class="inline-flex rounded-md border border-line bg-field p-1 text-xs">
+					{#each specMethods as m (m)}
+						<button
+							type="button"
+							aria-pressed={methods.includes(m)}
+							onclick={() => ((methods = methods.includes(m) ? methods.filter((x) => x !== m) : [...methods, m]), (pageNo = 1))}
+							class="rounded px-3 py-1 {methods.includes(m) ? 'bg-line font-medium text-slate-100' : 'text-slate-400 hover:text-slate-100'}"
+						>{m}</button>
+					{/each}
+				</div>
 			</div>
 		</div>
+
+		{#if canEdit && matches.length > 0}
+			<form class="flex flex-wrap items-center gap-2 px-6 pb-4 text-xs text-slate-400" onsubmit={(e) => (e.preventDefault(), setMatchingTesting())}>
+				<label for="bulk-testing">Set {matches.length === endpoints.length ? 'all' : 'the'} {matches.length} matching {matches.length === 1 ? 'endpoint' : 'endpoints'} to</label>
+				<select id="bulk-testing" bind:value={bulkTesting} class="h-7 rounded border-0 py-0 pr-7 pl-2 text-[11px] focus:ring-1 focus:ring-accent {testingClass[bulkTesting]}">
+					{#each Object.entries(testingLabels) as [value, label] (value)}
+						<option {value} class="bg-panel text-slate-100">● {label}</option>
+					{/each}
+				</select>
+				<button type="submit" disabled={bulkBusy || rowSaves > 0} class="rounded border border-line-strong px-3 py-1 text-slate-100 hover:border-accent disabled:opacity-40">Apply</button>
+			</form>
+		{/if}
 
 		{#if saveError}<p role="alert" class="px-6 pb-4 text-xs text-rose-300">{saveError}</p>{/if}
 
@@ -489,7 +540,7 @@
 							<td class="px-6 py-4">
 								<select
 									value={endpoint.testing}
-									disabled={!canEdit}
+									disabled={!canEdit || bulkBusy}
 									title={canEdit ? undefined : 'Only project owners and editors can change testing.'}
 									onchange={(e) => setTesting(endpoint.id, e.currentTarget.value as EndpointTesting)}
 									aria-label="Testing for {endpoint.httpMethod} {endpoint.path}"

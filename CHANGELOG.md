@@ -11,6 +11,14 @@ by date.
 
 - Website: the landing page shows screenshots of a finished run: the Resilience Score with its category breakdown,
   and a failure timeline with recommendations.
+- Spec page: filter endpoints by HTTP method, and set the testing choice of every endpoint the search and filters
+  match in one action, e.g. mark all write operations Never test.
+
+### Fixed
+
+- API: an endpoint's testing choice no longer accepts a number that isn't one of the choices.
+- API: changing the testing choice of an endpoint that a re-import replaced returns 409 with a reload message
+  instead of 404.
 
 ## [0.6.0] - 2026-11-30
 

@@ -179,6 +179,41 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(["GET /health"], second.Changes.Removed);
     }
 
+    [Fact]
+    public async Task Bulk_testing_change_applies_to_every_listed_endpoint_or_none()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+        (await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content = Spec })).EnsureSuccessStatusCode();
+        var url = $"/api/projects/{projectId}/spec/endpoints";
+        async Task<List<GetSpec.EndpointRow>> Endpoints() =>
+            (await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!.Endpoints;
+        var posts = (await Endpoints()).Where(e => e.HttpMethod == "POST").Select(e => e.Id).ToArray();
+        Assert.Equal(2, posts.Length);
+
+        var stale = await client.PatchAsJsonAsync(url, new { endpointIds = posts.Append(Guid.NewGuid()), testing = "NeverTest" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"{url}/{Guid.NewGuid()}", new { testing = "NeverTest" })).StatusCode);
+        Assert.All(await Endpoints(), e => Assert.Equal(EndpointTesting.Included, e.Testing));
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PatchAsJsonAsync(url, new { endpointIds = Array.Empty<Guid>(), testing = "NeverTest" })).StatusCode);
+        // The enum converter accepts numbers; one outside EndpointTesting must not be stored.
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PatchAsJsonAsync(url, new { endpointIds = posts, testing = 7 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PatchAsJsonAsync($"{url}/{posts[0]}", new { testing = 7 })).StatusCode);
+        Assert.All(await Endpoints(), e => Assert.Equal(EndpointTesting.Included, e.Testing));
+
+        var bulk = await client.PatchAsJsonAsync(url, new { endpointIds = posts, testing = "NeverTest" });
+        Assert.Equal(HttpStatusCode.NoContent, bulk.StatusCode);
+        Assert.All(await Endpoints(), e =>
+            Assert.Equal(e.HttpMethod == "POST" ? EndpointTesting.NeverTest : EndpointTesting.Included, e.Testing));
+    }
+
     private const string Fleet = """
         openapi: 3.0.3
         info: {title: Fleet, version: "1.0"}
@@ -367,6 +402,8 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
             (await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content = Spec })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await client.PatchAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{endpoint.Id}", new { testing = "NeverTest" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PatchAsJsonAsync($"/api/projects/{projectId}/spec/endpoints", new { endpointIds = new[] { endpoint.Id }, testing = "NeverTest" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{endpoint.Id}/test-values", new { })).StatusCode);
         // Reads stay open to viewers.

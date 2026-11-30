@@ -12,7 +12,7 @@ public static class SetEndpointTesting
 {
     public sealed record Request(EndpointTesting? Testing);
 
-    public static async Task<Results<NoContent, ValidationProblem, NotFound, ForbidHttpResult>> Handle(
+    public static async Task<Results<NoContent, ValidationProblem, NotFound, Conflict<string>, ForbidHttpResult>> Handle(
         Guid id, Guid endpointId, Request request, ClaimsPrincipal principal, ApplicationDbContext db,
         CancellationToken cancellationToken)
     {
@@ -21,16 +21,18 @@ public static class SetEndpointTesting
             return TypedResults.NotFound();
         if (role == ProjectRole.Viewer)
             return TypedResults.Forbid();
-        if (request.Testing is null)
+        // The enum converter also accepts numbers, so reject values outside EndpointTesting.
+        if (request.Testing is not { } testing || !Enum.IsDefined(testing))
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
                 { ["testing"] = ["Testing must be Included, Excluded, or NeverTest."] });
 
         var endpoint = await db.ApiEndpoints.SingleOrDefaultAsync(endpoint => endpoint.Id == endpointId
             && endpoint.ApiSpec.ProjectId == id && endpoint.ApiSpec.IsActive, cancellationToken);
+        // 409, not 404: the id is usually from a spec a re-import replaced, and retrying it fails until a reload.
         if (endpoint is null)
-            return TypedResults.NotFound();
+            return TypedResults.Conflict("This endpoint isn't in the current specification. Reload to see it.");
 
-        endpoint.Testing = request.Testing.Value;
+        endpoint.Testing = testing;
         await db.SaveChangesAsync(cancellationToken);
         return TypedResults.NoContent();
     }
