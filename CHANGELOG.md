@@ -7,6 +7,11 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- Deleting reports: owners and editors delete any version of a run's PDF report from the run results page,
+  which removes its stored file too.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

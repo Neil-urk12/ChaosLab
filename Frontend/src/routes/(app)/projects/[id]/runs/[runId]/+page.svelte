@@ -220,6 +220,19 @@
 		generating = false;
 	}
 
+	let deleting = $state<string | null>(null);
+	async function deleteReport(report: ReportRow) {
+		if (!confirm(`Delete version ${report.version} of this report? Its PDF can't be recovered.`)) return;
+		deleting = report.id;
+		reportError = null;
+		const res = await fetch(`/api/projects/${project.id}/runs/${run.id}/reports/${report.id}`, { method: 'DELETE' }).catch(() => null);
+		if (!res) reportError = 'Could not reach the server.';
+		// A 404 means it is already gone, so the refreshed list is the answer.
+		else if (!res.ok && res.status !== 404) reportError = await problemMessage(res);
+		await invalidateAll();
+		deleting = null;
+	}
+
 	const card = 'rounded-lg border border-line';
 	const chip = 'inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] whitespace-nowrap';
 	const eyebrow = 'text-[10px] font-semibold tracking-wider text-slate-500 uppercase';
@@ -679,7 +692,12 @@
 				{#each reports as report (report.id)}
 					<li class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
 						<span class="text-slate-300">Version {report.version} · {dateTime(report.generatedAt)}{report.generatedBy ? ` · ${report.generatedBy}` : ''}</span>
-						<a href={reportHref(report)} download={report.fileName} class="text-accent-ink hover:text-accent-ink-strong">Download<span class="sr-only"> version {report.version}</span></a>
+						<span class="flex items-center gap-4">
+							<a href={reportHref(report)} download={report.fileName} class="text-accent-ink hover:text-accent-ink-strong">Download<span class="sr-only"> version {report.version}</span></a>
+							{#if canEdit}
+								<button type="button" onclick={() => deleteReport(report)} disabled={deleting === report.id} class="text-slate-400 hover:text-rose-300 disabled:opacity-50">Delete<span class="sr-only"> version {report.version}</span></button>
+							{/if}
+						</span>
 					</li>
 				{/each}
 			</ul>

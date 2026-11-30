@@ -41,6 +41,12 @@ async function mockRun(page: Page, role: 'Owner' | 'Viewer', reports: ReturnType
 		state.reports = [created, ...state.reports];
 		return route.fulfill({ status: 201, json: created });
 	});
+	await page.route(/\/api\/projects\/a\/runs\/r30\/reports\/[^/]+$/, (route) => {
+		if (route.request().method() !== 'DELETE') return route.fallback();
+		const id = route.request().url().split('/').pop();
+		state.reports = state.reports.filter((r) => r.id !== id);
+		return route.fulfill({ status: 204 });
+	});
 	await page.route(/\/api\/projects\/a\/runs\/r30\/reports\/[^/]+\/file$/, (route) => route.fulfill({
 		body: '%PDF-1.7', headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="report.pdf"' }
 	}));
@@ -97,4 +103,21 @@ test('a viewer downloads existing reports but cannot generate one', async ({ pag
 	const reports = page.getByRole('region', { name: 'PDF reports' });
 	await expect(reports.getByRole('link', { name: 'Download version 1' })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Generate/ })).toHaveCount(0);
+	await expect(reports.getByRole('button', { name: /Delete/ })).toHaveCount(0);
+});
+
+test('an owner deletes one report version after confirming', async ({ page }) => {
+	const state = await mockRun(page, 'Owner', [report('rep2', 2), report('rep1', 1)]);
+	await page.goto(`${origin}/projects/a/runs/r30`);
+
+	const reports = page.getByRole('region', { name: 'PDF reports' });
+	page.once('dialog', (dialog) => dialog.dismiss());
+	await reports.getByRole('button', { name: 'Delete version 2' }).click();
+	await expect(reports.getByText(/^Version 2 ·/)).toBeVisible();
+
+	page.once('dialog', (dialog) => dialog.accept());
+	await reports.getByRole('button', { name: 'Delete version 2' }).click();
+	await expect(reports.getByText(/^Version 2 ·/)).toHaveCount(0);
+	await expect(reports.getByText(/^Version 1 ·/)).toBeVisible();
+	expect(state.reports.map((r) => r.id)).toEqual(['rep1']);
 });

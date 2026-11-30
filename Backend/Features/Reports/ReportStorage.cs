@@ -9,8 +9,8 @@ public sealed class ReportStorage(IConfiguration configuration, IHostEnvironment
     // Keys are generated here ("{report id}.pdf"), never taken from a request.
     public string PathFor(string storageKey) => Path.Combine(Root, storageKey);
 
-    // Removes a file whose row was never saved. Never throws, so the caller's own error or answer is kept; a file that
-    // cannot be removed is logged so it can be cleaned up by hand.
+    // Removes a file whose row was never saved or was deleted. Never throws, so the caller's own error or answer is kept;
+    // a file that cannot be removed is logged so it can be cleaned up by hand.
     public void TryDelete(string path)
     {
         try
@@ -19,7 +19,7 @@ public sealed class ReportStorage(IConfiguration configuration, IHostEnvironment
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(exception, "Could not remove unsaved report file {Path}", path);
+            logger.LogWarning(exception, "Could not remove report file {Path}", path);
         }
     }
 }

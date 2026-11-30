@@ -70,6 +70,17 @@ public sealed class ReportEndpointTests(PostgreSqlFixture postgres)
         File.Delete(Path.Combine(factory.ReportsPath, $"{second.Id}.pdf"));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{url}/{second.Id}/file")).StatusCode);
 
+        // Deleting removes the row (even when its file is already gone) and the file; another project's URL and a second
+        // delete find nothing.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/projects/{other}/runs/{runId}/reports/{second.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{second.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{url}/{second.Id}")).StatusCode);
+        Assert.Equal([1], (await client.GetFromJsonAsync<List<ListReports.Row>>(url, Json))!.Select(r => r.Version));
+        var third = (await (await client.PostAsync(url, null)).Content.ReadFromJsonAsync<ListReports.Row>(Json))!;
+        Assert.Equal(2, third.Version); // the deleted latest version's number is reused
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{third.Id}")).StatusCode);
+        Assert.False(File.Exists(Path.Combine(factory.ReportsPath, $"{third.Id}.pdf")));
+
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         // The report's content never carries the stored credential, and lists the skipped scenario.
@@ -81,9 +92,10 @@ public sealed class ReportEndpointTests(PostgreSqlFixture postgres)
             (Assert.Single(data.Run.Problems).Status, data.Run.Problems[0].Reason, data.Run.Problems[0].Count));
         Assert.NotEmpty(data.Findings);
 
-        // Viewers download but cannot generate.
+        // Viewers download but cannot generate or delete.
         await db.ProjectMembers.Where(m => m.ProjectId == projectId).ExecuteUpdateAsync(m => m.SetProperty(x => x.Role, ProjectRole.Viewer));
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(url, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"{url}/{row.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{url}/{row.Id}/file")).StatusCode);
     }

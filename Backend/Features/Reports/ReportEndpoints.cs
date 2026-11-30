@@ -8,5 +8,6 @@ public static class ReportEndpoints
         reports.MapGet("/", ListReports.Handle);
         reports.MapPost("/", GenerateReport.Handle);
         reports.MapGet("/{reportId:guid}/file", GetReportFile.Handle);
+        reports.MapDelete("/{reportId:guid}", DeleteReport.Handle);
     }
 }
