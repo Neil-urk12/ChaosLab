@@ -7,6 +7,8 @@ by date.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
 ### Added
 
 - Deleting reports: owners and editors delete any version of a run's PDF report from the run results page,
@@ -734,7 +736,8 @@ by date.
 - Makefile target to run the frontend dev server.
 - EF Core dependency.
 
-[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.2.0...v0.3.0
