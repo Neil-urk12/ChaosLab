@@ -264,6 +264,21 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
         var again = (await client.GetFromJsonAsync<GetRun.Response>($"{url}/{seeded.LatestRunId}?timeline={timeline.ExecutionId}", Json))!;
         Assert.Single(again.Timelines);
 
+        // A finished run lists every scenario in run order, and each one opens on its own, failing or not.
+        Assert.Null(run.Live);
+        Assert.Equal([timeline.ExecutionId, skippedId], run.Scenarios!.Select(s => s.ExecutionId));
+        Assert.Equal(ScenarioExecutionStatus.Skipped, run.Scenarios[1].Status);
+        var scenarioUrl = $"{url}/{seeded.LatestRunId}/scenarios";
+        var skipped = (await client.GetFromJsonAsync<GetScenario.Response>($"{scenarioUrl}/{skippedId}", Json))!;
+        Assert.Equal((2, ScenarioExecutionStatus.Skipped, ScenarioType.Latency), (skipped.RunNumber, skipped.Status, skipped.Timeline.ScenarioType));
+        Assert.Empty(skipped.Timeline.Events);
+        var failing = (await client.GetFromJsonAsync<GetScenario.Response>($"{scenarioUrl}/{timeline.ExecutionId}", Json))!;
+        Assert.Equal(timeline.Events.Select(e => e.Id), failing.Timeline.Events.Select(e => e.Id));
+        Assert.Equal(JsonValueKind.Object, failing.Parameters.ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{url}/{run.Previous!.Id}/scenarios/{skippedId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync($"/api/projects/{seeded.OtherProjectId}/runs/{seeded.LatestRunId}/scenarios/{skippedId}")).StatusCode);
+
         // The stored scores, endpoints worst first.
         Assert.Equal(66.67m, run.EvidenceCoverage);
         Assert.Equal(8, run.Categories!.Count);

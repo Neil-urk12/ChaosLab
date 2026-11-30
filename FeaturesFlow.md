@@ -337,9 +337,9 @@ Built: when a run ends with every scenario run (status Completed), the runner sc
 7. Calculate evidence coverage: scored findings versus scored plus Inconclusive findings. Not Applicable findings are left out.
 8. Save category scores, the overall score, evidence coverage, and the scoring version to the run, then send them to the dashboard.
 
-### 2.20 Viewing test results [Partial]
+### 2.20 Viewing test results [Done]
 
-Built: the run results page and API, showing the score, evidence coverage, category and endpoint breakdowns, findings, recommendations, and failure timelines of failing scenarios. Not built: there is no drill-down into a single endpoint or scenario. Runs executed before recommendations existed (2.22) show none.
+Built: the run results page and API, showing the score, evidence coverage, category and endpoint breakdowns, findings, recommendations, failure timelines of failing scenarios, and a scenarios table of every execution in run order. Choosing an endpoint (from its score or the table's picker) narrows the table to its scenarios, and each scenario opens its own page (`GetScenario`), passing or not, with its fault, invariants, findings and recommendations, and its whole request timeline with each request's stored evidence. Runs executed before recommendations existed (2.22) show none.
 
 1. The user opens a completed run.
 2. Retrieve run information, scenario executions, findings, scores, and recommendations.

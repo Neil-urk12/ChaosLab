@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { FeedRow, FindingOutcome, ObservationDetail, ReportRow, RunDetail, Severity, TimelineEvent } from '$lib/api';
+	import type { FeedRow, FindingOutcome, ReportRow, RunDetail, Severity } from '$lib/api';
+	import RequestTimeline from '$lib/components/RequestTimeline.svelte';
 	import ScoreRing from '$lib/components/ScoreRing.svelte';
 	import { findingCategory, outcomeLabels, scoringCategoryLabels } from '$lib/findings';
 	import { dateTime, duration, PLACEHOLDER, score, scoreLabel } from '$lib/format';
 	import { problemMessage, send } from '$lib/problem';
-	import { canStartRuns, clockDuration, feedResult, feedResultStyles, observationEvidence, phaseLabel, remainingMs, rerunScenarioIds, runLabel, statusStyles, type FeedResult } from '$lib/runs';
+	import { canStartRuns, clockDuration, describeEvent as event, feedResult, feedResultStyles, preciseClock as clock, remainingMs, rerunScenarioIds, runLabel, statusStyles, type FeedResult } from '$lib/runs';
 	import { categories as faultCategories, describeInvariant, describeParameters, faultLabels } from '$lib/scenarios';
 
 	let { data } = $props();
@@ -68,24 +69,19 @@
 	// Starts at the scenario a finding linked to. Unset or stale (after moving to another run) falls back to the first, worst timeline.
 	let timelineId = $state(page.url.searchParams.get('timeline') ?? undefined);
 	const timeline = $derived(run.timelines.find((t) => t.executionId === timelineId) ?? run.timelines[0]);
+	const scenarioHref = (executionId: string) => `${runsHref}/${runId}/scenarios/${executionId}`;
 
-	// The request opened from the timeline, with its stored evidence once loaded. Hidden when another timeline is shown.
-	let inspected = $state<{ event: TimelineEvent; detail: ObservationDetail | null; error: string | null } | null>(null);
-	const inspecting = $derived(inspected && timeline?.events.some((e) => e.id === inspected?.event.id) ? inspected : null);
-	const evidence = $derived(inspecting?.detail ? observationEvidence(inspecting.detail.metadata) : null);
-
-	async function inspect(e: TimelineEvent) {
-		if (inspecting?.event.id === e.id) {
-			inspected = null;
-			return;
-		}
-		inspected = { event: e, detail: null, error: null };
-		const res = await fetch(`/api/projects/${project.id}/runs/${run.id}/observations/${e.id}`).catch(() => null);
-		// A body cut off mid-read fails like an unreachable server, not with a panel stuck loading.
-		const detail: ObservationDetail | null = res?.ok ? await res.json().catch(() => null) : null;
-		const error = detail ? null : res && !res.ok ? await problemMessage(res) : 'Could not reach the server.';
-		// A later click wins.
-		if (inspected?.event.id === e.id) inspected = { event: e, detail, error };
+	// Every scenario of a finished run in run order, or one endpoint's (FeaturesFlow 2.20).
+	const scenarios = $derived((run.scenarios ?? []).map((row, i) => ({ row, result: feedResult(row), n: i + 1 })));
+	const endpointKey = (e: { httpMethod: string; path: string }) => `${e.httpMethod} ${e.path}`;
+	const scenarioEndpoints = $derived([...new Set(scenarios.map(({ row }) => endpointKey(row)))]);
+	let endpointFilter = $state('');
+	// An endpoint this run doesn't have (after moving to another run) shows them all.
+	const shownEndpoint = $derived(scenarioEndpoints.includes(endpointFilter) ? endpointFilter : '');
+	const shownScenarios = $derived(shownEndpoint ? scenarios.filter(({ row }) => endpointKey(row) === shownEndpoint) : scenarios);
+	function showEndpoint(key: string) {
+		endpointFilter = key;
+		document.getElementById('scenarios')?.scrollIntoView({ behavior: 'smooth' });
 	}
 
 	const severityStyles: Record<Severity, string> = {
@@ -98,37 +94,6 @@
 	const methodTone = (method: string) =>
 		method === 'GET' ? 'text-sky-400' : method === 'POST' ? 'text-emerald-400' : method === 'DELETE' ? 'text-rose-400' : 'text-amber-400';
 	const scoreBar = (value: number) => (value >= 75 ? 'bg-emerald-400' : value >= 50 ? 'bg-amber-400' : 'bg-rose-400');
-
-	const clock = (iso: string) =>
-		new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hour12: false });
-
-	// Dot tone and caption of one observed request.
-	function event(e: TimelineEvent, method: string, path: string) {
-		const status = e.clientStatusCode ?? e.upstreamStatusCode;
-		const injected = e.outcomeType === 'SyntheticResponse' || e.outcomeType === 'ModifiedResponse';
-		// An injected 503 is ChaosLab's doing; only the target's own answer counts as its failure.
-		const failed =
-			['Dropped', 'Timeout', 'ConnectionError', 'ProxyError'].includes(e.outcomeType) ||
-			((injected ? e.upstreamStatusCode : status) ?? 0) >= 500;
-		const readBack = e.requestMethod !== method || e.requestPath !== path;
-		return {
-			tone: failed ? 'bg-rose-400' : injected || (status ?? 0) >= 400 ? 'bg-amber-400' : 'bg-emerald-400',
-			title: readBack ? 'Read-back' : `Attempt ${e.attemptNo}`,
-			detail: [
-				readBack ? `${e.requestMethod} ${e.requestPath}` : null,
-				status ?? e.outcomeType.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(),
-				!injected
-					? null
-					: e.upstreamStatusCode != null && e.upstreamStatusCode !== status
-						? `fault injected, target answered ${e.upstreamStatusCode}`
-						: 'fault injected',
-				e.durationMs != null ? `${e.durationMs} ms` : null,
-				e.errorType
-			]
-				.filter((part) => part != null)
-				.join(' · ')
-		};
-	}
 
 	// Live view while the run is Queued or Running.
 	const live = $derived(run.live);
@@ -273,27 +238,6 @@
 {#snippet endpoint(method: string, path: string)}
 	<span class="font-mono text-[11px] font-semibold {methodTone(method)}">{method}</span>
 	<span class="font-mono text-[13px] text-slate-200">{path}</span>
-{/snippet}
-
-<!-- Headers and body of one answer, as stored: the runner keeps the first 16 KB of a body (RunExecutor.ReadBodyAsync). -->
-{#snippet answer(title: string, headers: (readonly [string, string])[], body: string | null, totalBytes: number | null)}
-	<h5 class="mt-4 text-[12px] font-semibold text-slate-300">{title}</h5>
-	{#if headers.length}
-		<dl class="mt-1 grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-0.5 font-mono text-[11px]">
-			{#each headers as [name, value] (name)}
-				<dt class="text-slate-500">{name}</dt>
-				<dd class="break-all text-slate-300">{value}</dd>
-			{/each}
-		</dl>
-	{/if}
-	{#if body}
-		<pre class="mt-2 max-h-72 overflow-auto rounded-md border border-line bg-field p-3 font-mono text-[11px] leading-5 break-all whitespace-pre-wrap text-slate-200">{body}</pre>
-		{#if totalBytes != null && totalBytes > 16384}
-			<p class="mt-1 text-[11px] text-slate-500">The first 16 KB of {totalBytes} bytes.</p>
-		{/if}
-	{:else}
-		<p class="mt-1 text-[11px] text-slate-500">{headers.length ? 'No body recorded.' : 'Nothing recorded.'}</p>
-	{/if}
 {/snippet}
 
 <svelte:head><title>{runLabel(run)} · {project.name} · Chaos Lab</title></svelte:head>
@@ -600,102 +544,29 @@
 				<h3 class="font-semibold">Failure timeline</h3>
 				<p class="mt-1 text-[11px] text-slate-500">Requests for one failing scenario, in order.</p>
 			</div>
-			{#if run.timelines.length > 1}
-				<label>
-					<span class="sr-only">Scenario</span>
-					<!-- Shows the timeline in view, so an id that matches none (junk link, another run's) doesn't blank the picker. -->
-					<select value={timeline?.executionId} onchange={(e) => (timelineId = e.currentTarget.value)} class="h-10 rounded-md border border-line bg-panel pr-9 text-[13px] text-slate-200 focus:border-accent focus:ring-1 focus:ring-accent">
-						{#each run.timelines as t (t.executionId)}
-							<option value={t.executionId}>{t.httpMethod} {t.path} · {faultLabels[t.scenarioType]}</option>
-						{/each}
-					</select>
-				</label>
-			{:else if timeline}
-				<p class="flex items-center gap-2 text-xs">{@render endpoint(timeline.httpMethod, timeline.path)}<span class="text-slate-400">{faultLabels[timeline.scenarioType]}</span></p>
-			{/if}
-		</div>
-		{#if timeline?.events.length}
-			<ol class="flex gap-6 overflow-x-auto px-5 py-5">
-				{#each timeline.events as e, i (i)}
-					{@const shown = event(e, timeline.httpMethod, timeline.path)}
-					{@const phase = phaseLabel(timeline.events, i)}
-					<li class="min-w-40 flex-1">
-						<button
-							type="button"
-							onclick={() => inspect(e)}
-							aria-expanded={inspecting?.event.id === e.id}
-							aria-controls="timeline-event"
-							class="-m-2 w-[calc(100%+1rem)] rounded-md p-2 text-left hover:bg-field focus-visible:outline-2 focus-visible:outline-accent {inspecting?.event.id === e.id ? 'bg-field' : ''}"
-						>
-							<span class="block size-3 rounded-full {shown.tone}" aria-hidden="true"></span>
-							<span class="mt-3 block font-mono text-[11px] text-slate-500">{clock(e.startedAt)}</span>
-							{#if phase}
-								<span class="mt-1 block text-[11px] font-semibold uppercase tracking-wide {e.phase === 'fault' ? 'text-amber-300' : e.phase === 'recovery' ? 'text-emerald-300' : 'text-slate-400'}">{phase}</span>
-							{/if}
-							<span class="mt-1 block text-[13px] font-semibold">{shown.title}</span>
-							<span class="mt-1 block text-[11px] text-slate-400">{shown.detail}</span>
-						</button>
-					</li>
-				{/each}
-				<li class="min-w-40 flex-1">
-					<span class="block size-3 rounded-full {timeline.outcome === 'Passed' ? 'bg-emerald-400' : timeline.outcome === 'Degraded' ? 'bg-amber-400' : 'bg-rose-400'}" aria-hidden="true"></span>
-					<p class="mt-3 font-mono text-[11px] text-slate-500">{timeline.completedAt ? clock(timeline.completedAt) : PLACEHOLDER}</p>
-					<p class="mt-1 text-[13px] font-semibold">Scenario complete</p>
-					<p class="mt-1 text-[11px] text-slate-400">{timeline.failureReason ?? timeline.outcome ?? 'No outcome'}</p>
-				</li>
-			</ol>
-			{#if inspecting}
-				{@const e = inspecting.event}
-				{@const detail = inspecting.detail}
-				<div id="timeline-event" class="border-t border-line-faint px-5 py-4 text-[13px]">
-					<div class="flex items-start justify-between gap-4">
-						<h4 class="font-semibold">
-							{event(e, timeline.httpMethod, timeline.path).title}
-							<span class="ml-2 font-mono text-[12px] font-normal text-slate-400">{e.requestMethod} {e.requestPath}</span>
-						</h4>
-						<button type="button" onclick={() => (inspected = null)} class="text-[12px] text-slate-400 hover:text-slate-200">Close</button>
-					</div>
-					{#if inspecting.error}
-						<p class="mt-3 text-rose-300">{inspecting.error}</p>
-					{:else if !detail || !evidence}
-						<p class="mt-3 text-slate-500">Loading the request's evidence…</p>
-					{:else}
-						{@const facts = [
-							['Started', clock(e.startedAt)],
-							['Finished', detail.completedAt ? clock(detail.completedAt) : PLACEHOLDER],
-							['Duration', e.durationMs != null ? `${e.durationMs} ms` : PLACEHOLDER],
-							['Target answered', e.upstreamStatusCode ?? PLACEHOLDER],
-							...(e.clientStatusCode != null && e.clientStatusCode !== e.upstreamStatusCode ? [['Runner saw', e.clientStatusCode]] : []),
-							['Bytes sent', detail.requestBytes ?? PLACEHOLDER],
-							['Bytes received', detail.responseBytes ?? PLACEHOLDER],
-							...evidence.details
-						]}
-						<dl class="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[12px] sm:grid-cols-4">
-							{#each facts as [label, value] (label)}
-								<div><dt class="text-slate-500">{label}</dt><dd class="mt-0.5 text-slate-200">{value}</dd></div>
+			<div class="flex flex-wrap items-center gap-3">
+				{#if run.timelines.length > 1}
+					<label>
+						<span class="sr-only">Scenario</span>
+						<!-- Shows the timeline in view, so an id that matches none (junk link, another run's) doesn't blank the picker. -->
+						<select value={timeline?.executionId} onchange={(e) => (timelineId = e.currentTarget.value)} class="h-10 rounded-md border border-line bg-panel pr-9 text-[13px] text-slate-200 focus:border-accent focus:ring-1 focus:ring-accent">
+							{#each run.timelines as t (t.executionId)}
+								<option value={t.executionId}>{t.httpMethod} {t.path} · {faultLabels[t.scenarioType]}</option>
 							{/each}
-						</dl>
-						{#if evidence.dependencyCalls}
-							<h5 class="mt-4 text-[12px] font-semibold text-slate-300">Calls to the dependency: {evidence.dependencyCalls.total}</h5>
-							{#if evidence.dependencyCalls.calls.length}
-								<ul class="mt-1 space-y-0.5 font-mono text-[11px] text-slate-400">
-									{#each evidence.dependencyCalls.calls as call, i (i)}
-										<li>+{call.atMs} ms · {call.method} {call.path}{call.injected ? ' · fault applied' : ''}</li>
-									{/each}
-								</ul>
-							{/if}
-						{/if}
-						{@render answer("Target's response", evidence.headers, evidence.body, detail.responseBytes)}
-						{#if evidence.clientBody != null || evidence.clientHeaders.length}
-							{@render answer('What the runner saw instead (fault injected)', evidence.clientHeaders, evidence.clientBody, null)}
-						{/if}
-					{/if}
-				</div>
-			{/if}
+						</select>
+					</label>
+				{:else if timeline}
+					<p class="flex items-center gap-2 text-xs">{@render endpoint(timeline.httpMethod, timeline.path)}<span class="text-slate-400">{faultLabels[timeline.scenarioType]}</span></p>
+				{/if}
+				{#if timeline}
+					<a href={scenarioHref(timeline.executionId)} class="text-[12px] text-accent-ink hover:text-accent-ink-strong">Scenario details</a>
+				{/if}
+			</div>
+		</div>
+		{#if timeline}
+			<RequestTimeline projectId={project.id} runId={run.id} {timeline} />
 		{:else}
-			<p class="px-5 py-8 text-center text-xs text-slate-500">
-				{timeline ? 'No requests were recorded for this scenario.' : 'No failing scenarios with recorded requests.'}
-			</p>
+			<p class="px-5 py-8 text-center text-xs text-slate-500">No failing scenarios with recorded requests.</p>
 		{/if}
 	</section>
 
@@ -725,12 +596,14 @@
 			{#if run.endpoints.length}
 				<ul class="divide-y divide-line-faint">
 					{#each run.endpoints as e (`${e.httpMethod} ${e.path}`)}
-						<li class="flex items-center gap-3 px-5 py-3">
-							<span class="flex min-w-0 flex-1 items-center gap-2 truncate">{@render endpoint(e.httpMethod, e.path)}</span>
-							<span class="h-1 w-24 overflow-hidden rounded-full bg-line" aria-hidden="true">
-								<span class="block h-full rounded-full {scoreBar(e.score)}" style:width="{e.score}%"></span>
-							</span>
-							<span class="w-8 text-right text-[13px] font-semibold">{score(e.score)}</span>
+						<li>
+							<button type="button" onclick={() => showEndpoint(endpointKey(e))} class="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-panel focus-visible:outline-2 focus-visible:outline-accent">
+								<span class="flex min-w-0 flex-1 items-center gap-2 truncate"><span class="sr-only">Show scenarios for</span>{@render endpoint(e.httpMethod, e.path)}</span>
+								<span class="h-1 w-24 overflow-hidden rounded-full bg-line" aria-hidden="true">
+									<span class="block h-full rounded-full {scoreBar(e.score)}" style:width="{e.score}%"></span>
+								</span>
+								<span class="w-8 text-right text-[13px] font-semibold">{score(e.score)}</span>
+							</button>
 						</li>
 					{/each}
 				</ul>
@@ -739,6 +612,52 @@
 			{/if}
 		</section>
 	</div>
+
+	{#if run.scenarios}
+		<section id="scenarios" class="{card} mt-5 scroll-mt-6">
+			<div class="flex flex-wrap items-start justify-between gap-4 border-b border-line-faint px-5 py-4">
+				<div>
+					<h3 class="font-semibold">Scenarios</h3>
+					<p class="mt-1 text-[11px] text-slate-500">In run order. Open one for its fault, findings and every request it sent.</p>
+				</div>
+				{#if scenarioEndpoints.length > 1}
+					<label>
+						<span class="sr-only">Endpoint</span>
+						<select value={shownEndpoint} onchange={(e) => (endpointFilter = e.currentTarget.value)} class="h-10 rounded-md border border-line bg-panel pr-9 text-[13px] text-slate-200 focus:border-accent focus:ring-1 focus:ring-accent">
+							<option value="">All endpoints</option>
+							{#each scenarioEndpoints as key (key)}<option value={key}>{key}</option>{/each}
+						</select>
+					</label>
+				{/if}
+			</div>
+			<div class="overflow-x-auto">
+				<table class="w-full min-w-[44rem] text-left text-[13px]">
+					<thead class="text-[10px] tracking-wider text-slate-500 uppercase">
+						<tr class="border-b border-line-faint">
+							<th scope="col" class="px-5 py-3 font-semibold">#</th>
+							<th scope="col" class="px-3 py-3 font-semibold">Scenario</th>
+							<th scope="col" class="px-3 py-3 font-semibold">Endpoint</th>
+							<th scope="col" class="px-3 py-3 font-semibold">Result</th>
+							<th scope="col" class="px-5 py-3 font-semibold">Observation</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-line-faint">
+						{#each shownScenarios as { row, result, n } (row.executionId)}
+							<tr>
+								<td class="px-5 py-3 font-mono text-[12px] text-slate-500">{n}</td>
+								<td class="px-3 py-3 whitespace-nowrap"><a href={scenarioHref(row.executionId)} class="text-accent-ink hover:text-accent-ink-strong">{faultLabels[row.scenarioType]}</a></td>
+								<td class="px-3 py-3 whitespace-nowrap">{@render endpoint(row.httpMethod, row.path)}</td>
+								<td class="px-3 py-3"><span class="{chip} {feedResultStyles[result][1]}"><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>{feedResultStyles[result][0]}</span></td>
+								<td class="min-w-48 px-5 py-3 text-xs text-slate-400">{observation(row, result)}</td>
+							</tr>
+						{:else}
+							<tr><td colspan="5" class="px-5 py-8 text-center text-xs text-slate-500">This run has no scenarios.</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	{/if}
 
 	<section class="{card} mt-5 px-5 py-4" aria-labelledby="reports-heading">
 		<div class="flex flex-wrap items-center justify-between gap-4">

@@ -218,3 +218,59 @@ test('a completed run with nothing scored says so instead of claiming it did not
 	await expect(page.getByText('No scored findings in this run.')).toBeVisible();
 	await expect(page.getByText(/every scenario ran/)).toHaveCount(0);
 });
+
+test('a scenario of a finished run opens on its own, passing or not', async ({ page }) => {
+	const row = (executionId: string, method: string, path: string, outcome: string) => ({
+		executionId, httpMethod: method, path, scenarioType: 'Latency', status: 'Completed', outcome, failureReason: null,
+		startedAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:00:05Z', findings: [{ outcome, summary: `${method} ${path} ${outcome}` }]
+	});
+	await page.route(/\/api\/projects\/a\/runs\/a-30$/, (route) => route.fulfill({
+		json: {
+			...run('a', 30), skippedScenarios: 0, previous: null, evidenceCoverage: 100, categories: [], problems: [], timelines: [],
+			endpoints: [{ httpMethod: 'GET', path: '/orders', score: 100 }, { httpMethod: 'POST', path: '/payments', score: 100 }],
+			scenarios: [row('s1', 'POST', '/payments', 'Passed'), row('s2', 'GET', '/orders', 'Passed')]
+		}
+	}));
+	await page.route(/\/api\/projects\/a\/runs\/a-30\/scenarios\/s2$/, (route) => route.fulfill({
+		json: {
+			runId: 'a-30', runNumber: 30, status: 'Completed', startedAt: '2026-11-01T00:00:00Z',
+			parameters: { delayMs: 2000 }, invariants: [{ type: 'MaxDurationMs', params: { ms: 3000 } }],
+			timeline: {
+				executionId: 's2', httpMethod: 'GET', path: '/orders', scenarioType: 'Latency', outcome: 'Passed', failureReason: null,
+				completedAt: '2026-11-01T00:00:05Z',
+				events: [{ id: 'o9', attemptNo: 1, requestMethod: 'GET', requestPath: '/orders', startedAt: '2026-11-01T00:00:01Z', durationMs: 2100,
+					clientStatusCode: 200, upstreamStatusCode: 200, outcomeType: 'Forwarded', errorType: null, phase: 'fault' }]
+			}
+		}
+	}));
+	await page.route(/\/api\/projects\/a\/runs\/a-30\/observations\/o9$/, (route) => route.fulfill({
+		json: { id: 'o9', completedAt: '2026-11-01T00:00:03.1Z', requestBytes: 0, responseBytes: 2, metadata: { phase: 'fault', delayMs: 2000, body: '[]' } }
+	}));
+	await page.route(/\/api\/projects\/a\/findings\?run=a-30$/, (route) => route.fulfill({
+		json: {
+			runs: [], run: null, findings: [
+				{ id: 'f1', severity: 'Info', outcome: 'Passed', pattern: 'Timeout', category: 'Timeout', httpMethod: 'GET', path: '/orders',
+					executionId: 's2', scenarioId: 'c2', scenarioType: 'Latency', summary: 'Answered within the limit', evidence: { expected: '≤ 3000 ms', observed: '2100 ms' }, recommendation: null },
+				{ id: 'f2', severity: 'Info', outcome: 'Passed', pattern: 'Timeout', category: 'Timeout', httpMethod: 'POST', path: '/payments',
+					executionId: 's1', scenarioId: 'c1', scenarioType: 'Latency', summary: 'Another scenario', evidence: {}, recommendation: null }
+			]
+		}
+	}));
+
+	await page.goto(`${origin}/projects/a/runs/a-30`);
+	const scenarios = page.locator('#scenarios');
+	await expect(scenarios.getByRole('row')).toHaveCount(3);
+	// An endpoint score narrows the table to that endpoint's scenarios.
+	await page.getByRole('button', { name: /^Show scenarios for GET \/orders/ }).click();
+	await expect(scenarios.getByRole('combobox', { name: 'Endpoint' })).toHaveValue('GET /orders');
+	await expect(scenarios.getByRole('row')).toHaveCount(2);
+	await scenarios.getByRole('link', { name: 'Latency' }).click();
+
+	await expect(page).toHaveURL(`${origin}/projects/a/runs/a-30/scenarios/s2`);
+	await expect(page.getByRole('link', { name: 'RUN-030 results' })).toBeVisible();
+	await expect(page.getByText('Maximum duration')).toBeVisible();
+	await expect(page.getByText('Answered within the limit')).toBeVisible();
+	await expect(page.getByText('Another scenario')).toHaveCount(0);
+	await page.locator('#timeline').getByRole('button', { name: /Attempt 1/ }).click();
+	await expect(page.locator('#timeline-event').getByText('[]')).toBeVisible();
+});

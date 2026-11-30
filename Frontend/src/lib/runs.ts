@@ -163,3 +163,35 @@ export function phaseLabel(events: Pick<TimelineEvent, 'phase'>[], index: number
 			return null;
 	}
 }
+
+// Time of day to the millisecond, for timeline requests.
+export const preciseClock = (iso: string) =>
+	new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hour12: false });
+
+// Dot tone and caption of one observed request of a scenario on `method` `path`.
+export function describeEvent(e: TimelineEvent, method: string, path: string) {
+	const status = e.clientStatusCode ?? e.upstreamStatusCode;
+	const injected = e.outcomeType === 'SyntheticResponse' || e.outcomeType === 'ModifiedResponse';
+	// An injected 503 is ChaosLab's doing; only the target's own answer counts as its failure.
+	const failed =
+		['Dropped', 'Timeout', 'ConnectionError', 'ProxyError'].includes(e.outcomeType) ||
+		((injected ? e.upstreamStatusCode : status) ?? 0) >= 500;
+	const readBack = e.requestMethod !== method || e.requestPath !== path;
+	return {
+		tone: failed ? 'bg-rose-400' : injected || (status ?? 0) >= 400 ? 'bg-amber-400' : 'bg-emerald-400',
+		title: readBack ? 'Read-back' : `Attempt ${e.attemptNo}`,
+		detail: [
+			readBack ? `${e.requestMethod} ${e.requestPath}` : null,
+			status ?? e.outcomeType.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(),
+			!injected
+				? null
+				: e.upstreamStatusCode != null && e.upstreamStatusCode !== status
+					? `fault injected, target answered ${e.upstreamStatusCode}`
+					: 'fault injected',
+			e.durationMs != null ? `${e.durationMs} ms` : null,
+			e.errorType
+		]
+			.filter((part) => part != null)
+			.join(' · ')
+	};
+}

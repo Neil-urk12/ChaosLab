@@ -46,6 +46,8 @@ public static class GetRun
         List<Timeline> Timelines,
         // Failed and skipped executions grouped by reason, most frequent first.
         List<ExecutionProblem> Problems,
+        // Every execution in run order, for the scenarios table; set once the run has finished (Live covers a running one).
+        List<FeedRow>? Scenarios,
         // Set only while the run is Queued or Running.
         Live? Live);
 
@@ -100,7 +102,7 @@ public static class GetRun
         // The runner's step for this request: baseline, fault, recovery or readBack (RunExecutor); null if unrecorded.
         string? Phase);
 
-    private static readonly Expression<Func<ScenarioExecution, Timeline>> ToTimeline = execution => new Timeline(
+    internal static readonly Expression<Func<ScenarioExecution, Timeline>> ToTimeline = execution => new Timeline(
         execution.Id, execution.Endpoint.HttpMethod, execution.Endpoint.Path, execution.ScenarioType,
         execution.Outcome, execution.FailureReason, execution.CompletedAt,
         execution.Observations
@@ -188,35 +190,40 @@ public static class GetRun
             .Select(group => new ExecutionProblem(group.Key.Status, group.Key.FailureReason, group.Count()))
             .ToListAsync(cancellationToken);
 
+        var running = run.Status is TestRunStatus.Queued or TestRunStatus.Running;
         return TypedResults.Ok(new Response(
             run.Id, run.Number, run.Status, run.EnvironmentName, run.RequestedBy, run.CreatedAt, run.StartedAt,
             run.CompletedAt, run.CompletedScenarios, run.TotalScenarios, run.Skipped, run.ResilienceScore,
             run.EvidenceCoverage, run.CategoryScores?.Deserialize<List<Scorer.CategoryScore>>(JsonSerializerOptions.Web), endpoints,
             run.ScoringVersion, run.FailureMessage, previous, timelines, problems,
-            run.Status is TestRunStatus.Queued or TestRunStatus.Running ? await LiveAsync(db, runId, cancellationToken) : null));
+            running ? null : await ToFeedRows(db, db.ScenarioExecutions.AsNoTracking()
+                .Where(execution => execution.TestRunId == runId).OrderBy(execution => execution.SequenceNo)).ToListAsync(cancellationToken),
+            running ? await LiveAsync(db, runId, cancellationToken) : null));
     }
 
-    // shortcut: the feed holds every started execution of the run (bounded by the run's scenario count); page it if runs grow past a few hundred scenarios.
+    // shortcut: lists every execution of the run (bounded by the run's scenario count); page it if runs grow past a few hundred scenarios.
+    private static IQueryable<FeedRow> ToFeedRows(ApplicationDbContext db, IQueryable<ScenarioExecution> executions) =>
+        executions.Select(execution => new FeedRow(
+            execution.Id, execution.Endpoint.HttpMethod, execution.Endpoint.Path, execution.ScenarioType,
+            execution.Status, execution.Outcome, execution.FailureReason, execution.StartedAt, execution.CompletedAt,
+            db.ResilienceFindings
+                .Where(finding => finding.ScenarioExecutionId == execution.Id)
+                // Worst first, a judged finding before one that could not be: the order the runner takes the scenario outcome from.
+                .OrderBy(finding => finding.Outcome == ResilienceFindingOutcome.Failed ? 0
+                    : finding.Outcome == ResilienceFindingOutcome.Degraded ? 1
+                    : finding.Outcome == ResilienceFindingOutcome.Passed ? 2
+                    : finding.Outcome == ResilienceFindingOutcome.Inconclusive ? 3 : 4)
+                .ThenByDescending(finding => finding.Severity)
+                .Select(finding => new FeedFinding(finding.Outcome, finding.Summary))
+                .ToList()));
+
     private static async Task<Live> LiveAsync(ApplicationDbContext db, Guid runId, CancellationToken cancellationToken)
     {
-        var feed = await db.ScenarioExecutions.AsNoTracking()
+        var feed = await ToFeedRows(db, db.ScenarioExecutions.AsNoTracking()
             .Where(execution => execution.TestRunId == runId && execution.Status != ScenarioExecutionStatus.Queued)
             // Never null, so an execution that was skipped before it started can't sort above newer rows (DESC puts NULLs first).
             .OrderByDescending(execution => execution.CompletedAt ?? execution.StartedAt ?? execution.CreatedAt)
-            .ThenByDescending(execution => execution.SequenceNo)
-            .Select(execution => new FeedRow(
-                execution.Id, execution.Endpoint.HttpMethod, execution.Endpoint.Path, execution.ScenarioType,
-                execution.Status, execution.Outcome, execution.FailureReason, execution.StartedAt, execution.CompletedAt,
-                db.ResilienceFindings
-                    .Where(finding => finding.ScenarioExecutionId == execution.Id)
-                    // Worst first, a judged finding before one that could not be: the order the runner takes the scenario outcome from.
-                    .OrderBy(finding => finding.Outcome == ResilienceFindingOutcome.Failed ? 0
-                        : finding.Outcome == ResilienceFindingOutcome.Degraded ? 1
-                        : finding.Outcome == ResilienceFindingOutcome.Passed ? 2
-                        : finding.Outcome == ResilienceFindingOutcome.Inconclusive ? 3 : 4)
-                    .ThenByDescending(finding => finding.Severity)
-                    .Select(finding => new FeedFinding(finding.Outcome, finding.Summary))
-                    .ToList()))
+            .ThenByDescending(execution => execution.SequenceNo))
             .ToListAsync(cancellationToken);
 
         var current = await db.ScenarioExecutions.AsNoTracking()

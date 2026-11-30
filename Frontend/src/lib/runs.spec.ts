@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { TestRunStatus } from './api';
-import { canStartRuns, clockDuration, isGuid, observationEvidence, phaseLabel, rerunScenarioIds, confirmationRows, needsConfirmation, compareProblem, dayRange, DEFAULT_DAYS, feedResult, pageWindow, remainingMs, runLabel } from './runs';
+import type { TestRunStatus, TimelineEvent } from './api';
+import { canStartRuns, clockDuration, describeEvent, isGuid, observationEvidence, phaseLabel, rerunScenarioIds, confirmationRows, needsConfirmation, compareProblem, dayRange, DEFAULT_DAYS, feedResult, pageWindow, remainingMs, runLabel } from './runs';
 
 const run = (environmentName = 'Staging', scoringVersion = '1.0', status: TestRunStatus = 'Completed') => ({ environmentName, scoringVersion, status });
 
@@ -102,5 +102,24 @@ describe('runs', () => {
 		expect(shown.dependencyCalls?.total).toBe(1);
 		expect(shown.details).toEqual([['Runner try', '2'], ['Invariant', '#1']]);
 		expect(observationEvidence({}).body).toBeNull();
+	});
+});
+
+describe('describeEvent', () => {
+	const base: TimelineEvent = {
+		id: 'o', attemptNo: 2, requestMethod: 'GET', requestPath: '/orders', startedAt: '2026-11-01T00:00:00Z', durationMs: 40,
+		clientStatusCode: 503, upstreamStatusCode: 200, outcomeType: 'SyntheticResponse', errorType: null, phase: 'fault'
+	};
+
+	it("doesn't count an injected 503 as the target's failure", () => {
+		expect(describeEvent(base, 'GET', '/orders')).toEqual({
+			tone: 'bg-amber-400', title: 'Attempt 2', detail: '503 · fault injected, target answered 200 · 40 ms'
+		});
+	});
+
+	it("marks the target's own 5xx, a dropped request and a read-back", () => {
+		expect(describeEvent({ ...base, clientStatusCode: 500, upstreamStatusCode: 500, outcomeType: 'Forwarded' }, 'GET', '/orders').tone).toBe('bg-rose-400');
+		expect(describeEvent({ ...base, clientStatusCode: null, upstreamStatusCode: null, outcomeType: 'Dropped', durationMs: null }, 'GET', '/orders').detail).toBe('dropped');
+		expect(describeEvent(base, 'POST', '/orders').title).toBe('Read-back');
 	});
 });

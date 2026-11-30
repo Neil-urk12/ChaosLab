@@ -353,8 +353,21 @@ export type RunDetail = {
 	timelines: RunTimeline[];
 	// Failed and skipped executions grouped by reason, most frequent first.
 	problems: { status: 'Failed' | 'Skipped'; reason: string | null; count: number }[];
+	// Every execution in run order; set once the run has finished (live covers a running one).
+	scenarios: FeedRow[] | null;
 	// Set only while the run is Queued or Running.
 	live: RunLive | null;
+};
+
+// Backend/Features/TestRuns/GetScenario: one execution of a run, any outcome. Its findings come from the findings query.
+export type ScenarioDetail = {
+	runId: string;
+	runNumber: number;
+	status: ScenarioExecutionStatus;
+	startedAt: string | null;
+	parameters: Record<string, string | number>;
+	invariants: Invariant[];
+	timeline: RunTimeline;
 };
 
 export type ScenarioExecutionStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Skipped';

@@ -7,6 +7,13 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- Scenario drill-down: a finished run's results page lists every scenario in run order, and choosing an
+  endpoint (from its score or the list's picker) shows only that endpoint's scenarios. Each scenario opens
+  its own page, passing or not, with its fault, what it expected, its findings and recommendations, and
+  every request it sent, each opening its stored evidence. The failure timeline links to the same page.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
