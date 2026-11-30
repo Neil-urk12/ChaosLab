@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChaosLab System Reference</title>
+<meta name="description" content="ChaosLab's architecture, database schema, ERD, tables, enums, scoring and design decisions, generated from the EF Core model snapshot.">
+<style>
+/* Palette from Frontend/src/routes/layout.css, as in implementation-walkthrough.html. */
+:root {
+  color-scheme: light;
+  --canvas: #f3f4f8; --panel: #ffffff; --field: #f7f8fb;
+  --line-faint: #e4e7ee; --line: #d7dbe5; --line-strong: #bcc2cf;
+  --text: #121624; --text-2: #384053; --muted: #646d80; --strong: #07090e;
+  --accent: #4f50d6; --accent-ink: #4546c4; --accent-tint: #e7e7fb;
+  --ok: #047857; --ok-tint: #ddf3e8; --warn: #b45309; --warn-tint: #fdf0dc;
+  --bad: #be123c; --bad-tint: #fbe3e9; --inf: #a21caf; --inf-tint: #f6e2f6;
+  --sky: #0369a1; --sky-tint: #e0f1f9;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #07090e; --panel: #0b0e15; --field: #0d111a;
+    --line-faint: #1a1f2b; --line: #1e2433; --line-strong: #2a3142;
+    --text: #e2e8f0; --text-2: #cbd5e1; --muted: #94a3b8; --strong: #ffffff;
+    --accent: #7b7dfb; --accent-ink: #a5a6fd; --accent-tint: #1b1d3a;
+    --ok: #6ee7b7; --ok-tint: #0f2a20; --warn: #fcd34d; --warn-tint: #2a2210; --bad: #fda4af; --bad-tint: #2a1520;
+    --inf: #f0abfc; --inf-tint: #2a1a2a; --sky: #7dd3fc; --sky-tint: #0f2a33;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #07090e; --panel: #0b0e15; --field: #0d111a;
+  --line-faint: #1a1f2b; --line: #1e2433; --line-strong: #2a3142;
+  --text: #e2e8f0; --text-2: #cbd5e1; --muted: #94a3b8; --strong: #ffffff;
+  --accent: #7b7dfb; --accent-ink: #a5a6fd; --accent-tint: #1b1d3a;
+  --ok: #6ee7b7; --ok-tint: #0f2a20; --warn: #fcd34d; --warn-tint: #2a2210; --bad: #fda4af; --bad-tint: #2a1520;
+  --inf: #f0abfc; --inf-tint: #2a1a2a; --sky: #7dd3fc; --sky-tint: #0f2a33;
+}
+/* Table groups: one colour each, reused by the ERD, the dictionary and the chips. */
+.g-access { --g: var(--accent); --gt: var(--accent-tint); }
+.g-catalog { --g: var(--sky); --gt: var(--sky-tint); }
+.g-config { --g: var(--warn); --gt: var(--warn-tint); }
+.g-run { --g: var(--ok); --gt: var(--ok-tint); }
+.g-identity { --g: var(--muted); --gt: var(--field); }
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--canvas); color: var(--text);
+  font: 15px/1.6 "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+code, pre, .mono { font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace; }
+:not(pre) > code { font-size: .85em; background: var(--field); border: 1px solid var(--line-faint); border-radius: 4px; padding: .05em .35em; overflow-wrap: anywhere; }
+a { color: var(--accent-ink); }
+h1, h2, h3, h4 { color: var(--strong); line-height: 1.25; margin: 0; }
+h2 { font-size: 1.6rem; letter-spacing: -.01em; }
+h3 { font-size: 1.05rem; }
+p { margin: .5rem 0; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Top bar */
+.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 20px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--strong); text-decoration: none; }
+.brand .dot { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; color: #fff; font-size: 12px; }
+.brand small { font-weight: 500; color: var(--muted); }
+.top .sp { flex: 1; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.btn:hover { border-color: var(--line-strong); }
+.btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Layout */
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1400px; margin: 0 auto; }
+nav.side { position: sticky; top: 53px; align-self: start; height: calc(100vh - 53px); overflow: auto; padding: 24px 12px 24px 20px; }
+nav.side a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text-2); text-decoration: none; font-size: 14px; }
+nav.side a:hover { background: var(--field); }
+nav.side a.on { background: var(--accent-tint); color: var(--accent-ink); font-weight: 600; }
+nav.side .meta { margin-top: 20px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+main { padding: 24px 28px 80px; min-width: 0; }
+section.s { padding: 28px 0 36px; border-bottom: 1px solid var(--line-faint); }
+section.s > header { margin-bottom: 16px; }
+section.s > header .kick { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-ink); font-weight: 650; }
+section.s > header p { color: var(--text-2); max-width: 75ch; }
+@media (max-width: 860px) {
+  .shell { grid-template-columns: 1fr; }
+  nav.side { position: sticky; top: 53px; z-index: 10; height: auto; display: flex; overflow-x: auto; gap: 4px; padding: 8px 16px;
+    background: var(--canvas); border-bottom: 1px solid var(--line); }
+  nav.side a { white-space: nowrap; }
+  nav.side .meta { display: none; }
+  main { padding: 8px 16px 60px; }
+  html { scroll-padding-top: 110px; }
+}
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.grid { display: grid; gap: 12px; }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.g4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.stat b { display: block; font-size: 1.7rem; color: var(--strong); font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 13px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--gt, var(--field)); color: var(--g, var(--text-2)); border: 1px solid color-mix(in srgb, var(--g, var(--line)) 30%, transparent); white-space: nowrap; }
+button.chip { cursor: pointer; }
+button.chip[aria-pressed="false"] { opacity: .45; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.search { flex: 1 1 220px; max-width: 360px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.tag { font-size: 11px; font-weight: 650; padding: 1px 6px; border-radius: 4px; background: var(--field); color: var(--text-2); border: 1px solid var(--line-faint); white-space: nowrap; }
+.t-pk { background: var(--warn-tint); color: var(--warn); border-color: transparent; }
+.t-fk { background: var(--sky-tint); color: var(--sky); border-color: transparent; }
+.t-ak { background: var(--inf-tint); color: var(--inf); border-color: transparent; }
+.d-Cascade { color: var(--bad); } .d-Restrict { color: var(--accent-ink); } .d-NoAction { color: var(--inf); }
+
+/* Pipeline */
+.pipe { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 8px 0 12px; }
+.pipe button { position: relative; text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.pipe button b { display: block; color: var(--strong); }
+.pipe button span { font-size: 12px; color: var(--muted); }
+.pipe button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
+@media (max-width: 860px) { .pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Diagrams */
+.diagram { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
+.diagram svg { display: block; }
+svg text { font-family: inherit; }
+.arch-node rect { fill: var(--panel); stroke: var(--line-strong); }
+.arch-node.hl rect { stroke: var(--accent); stroke-width: 2; fill: var(--accent-tint); }
+.arch-node { cursor: pointer; }
+.arch-node text { fill: var(--text); font-size: 13px; }
+.arch-node text.sub { fill: var(--muted); font-size: 11px; }
+.arch-zone { fill: var(--field); stroke: var(--line); stroke-dasharray: 4 4; }
+.arch-zone-label { fill: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.arch-edge { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+.arch-edge.hl { stroke: var(--accent); stroke-width: 2.2; }
+.arch-edge-label { fill: var(--muted); font-size: 11px; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+
+.erd-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
+@media (max-width: 1100px) { .erd-wrap { grid-template-columns: 1fr; } }
+.erd-box rect.body { fill: var(--panel); stroke: var(--line-strong); }
+.erd-box rect.head { fill: var(--gt); }
+.erd-box { cursor: pointer; }
+.erd-box text { font-size: 11.5px; fill: var(--text-2); }
+.erd-box text.name { font-size: 13px; font-weight: 700; fill: var(--g); }
+.erd-box text.tbl { font-size: 10.5px; fill: var(--muted); }
+.erd-box text.k { font-weight: 700; font-size: 9.5px; }
+.erd-box.dim { opacity: .25; }
+.erd-box.sel rect.body { stroke: var(--g); stroke-width: 2.5; }
+.erd-edge { fill: none; stroke-width: 1.4; opacity: .55; }
+.erd-edge.Cascade { stroke: var(--bad); } .erd-edge.Restrict { stroke: var(--accent); } .erd-edge.NoAction { stroke: var(--inf); }
+.erd-edge.opt { stroke-dasharray: 5 4; }
+.erd-edge.dim { opacity: .07; }
+.erd-edge.hl { opacity: 1; stroke-width: 2.4; }
+.panel { position: sticky; top: 70px; max-height: calc(100vh - 90px); overflow: auto; }
+.panel h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panel ul { padding-left: 18px; margin: 6px 0; }
+.panel li { margin: 3px 0; font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); align-items: center; }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line-faint); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--field); position: sticky; top: 0; }
+tr.sec td { background: var(--field); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; font-weight: 650; padding: 4px 10px; }
+.scroll { overflow-x: auto; }
+.scroll > table { min-width: 620px; }
+td.c-name { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; color: var(--strong); white-space: nowrap; }
+td.c-type { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--text-2); }
+mark { background: var(--warn-tint); color: inherit; border-radius: 2px; }
+
+details.tbl { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--g); border-radius: 10px; margin: 10px 0; }
+details.tbl > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+details.tbl > summary::-webkit-details-marker { display: none; }
+details.tbl > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+details.tbl[open] > summary::before { transform: rotate(90deg); }
+details.tbl > summary h3 { font-family: ui-monospace, Menlo, Consolas, monospace; }
+details.tbl .inner { padding: 0 16px 16px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+.facts .card { padding: 10px 14px; }
+.facts h4 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px; }
+.facts ul { margin: 0; padding-left: 16px; font-size: 13px; }
+.facts li { margin: 3px 0; }
+
+/* Enums */
+.enum h3 { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.enum ol { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.enum ol li { font-size: 12.5px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; background: var(--field); }
+.enum ol li b { color: var(--muted); font-weight: 600; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.enum:target, details.tbl:target { box-shadow: 0 0 0 3px var(--accent-tint); }
+
+/* State machines */
+.sm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.st { border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 600; background: var(--panel); }
+.st.ok { background: var(--ok-tint); color: var(--ok); border-color: transparent; }
+.st.bad { background: var(--bad-tint); color: var(--bad); border-color: transparent; }
+.st.warn { background: var(--warn-tint); color: var(--warn); border-color: transparent; }
+.st.q { background: var(--accent-tint); color: var(--accent-ink); border-color: transparent; }
+.arrow { color: var(--muted); font-size: 13px; }
+
+/* Scoring calculator */
+.calc td input { width: 52px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); text-align: right; }
+.bar { height: 8px; border-radius: 4px; background: var(--field); overflow: hidden; min-width: 80px; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.big { font-size: 2.4rem; font-weight: 700; color: var(--strong); font-variant-numeric: tabular-nums; line-height: 1; }
+
+/* Decisions */
+.dec h3 { margin-bottom: 4px; }
+.dec dl { margin: 6px 0 0; font-size: 13.5px; }
+.dec dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; font-weight: 650; margin-top: 8px; }
+.dec dd { margin: 2px 0 0; color: var(--text-2); }
+
+/* Timeline */
+.tl { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--line); }
+.tl li { position: relative; padding: 0 0 14px 18px; }
+.tl li::before { content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.tl time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.m-GET { color: var(--ok); } .m-POST { color: var(--accent-ink); } .m-PUT, .m-PATCH { color: var(--warn); } .m-DELETE { color: var(--bad); } .m-ANY { color: var(--inf); }
+.method { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; font-size: 12px; }
+.empty { padding: 16px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#overview"><span class="dot" aria-hidden="true">◆</span>ChaosLab <small>System reference</small></a>
+  <span class="sp"></span>
+  <button class="btn" id="theme" type="button" aria-label="Switch colour theme">Theme: auto</button>
+</header>
+
+<div class="shell">
+<nav class="side" aria-label="Sections">
+  <a href="#overview">Overview</a>
+  <a href="#architecture">Architecture</a>
+  <a href="#api">API surface</a>
+  <a href="#erd">ERD</a>
+  <a href="#tables">Tables</a>
+  <a href="#enums">Enums</a>
+  <a href="#lifecycle">Run lifecycle</a>
+  <a href="#scoring">Scoring</a>
+  <a href="#decisions">Design decisions</a>
+  <a href="#migrations">Migrations</a>
+  <a href="#glossary">Glossary</a>
+  <div class="meta">Generated 2026-11-30 from <code>ApplicationDbContextModelSnapshot.cs</code>, the entity sources, <code>PROJECT.md</code> and <code>GLOSSARY.md</code>.</div>
+</nav>
+
+<main>
+<!-- ============================== OVERVIEW ============================== -->
+<section class="s" id="overview">
+  <header>
+    <div class="kick">Overview</div>
+    <h2>One pipeline, from a spec to a score</h2>
+    <p>ChaosLab imports an OpenAPI 3.x spec, generates chaos scenarios per endpoint, runs them against a non-production target API, and turns what it observes into findings, a 0–100 Resilience Score and recommendations. Every stage writes its own tables; pick one to see which.</p>
+  </header>
+  <div class="grid g4" id="stats"></div>
+  <div class="pipe" id="pipe" role="group" aria-label="Pipeline stages"></div>
+  <div class="card" id="stage" aria-live="polite"></div>
+</section>
+
+<!-- ============================== ARCHITECTURE ============================== -->
+<section class="s" id="architecture">
+  <header>
+    <div class="kick">Architecture</div>
+    <h2>A modular monolith with execution parts inside it</h2>
+    <p>One ASP.NET Core process serves the API, the built SvelteKit app and the dependency simulator, and hosts the runner as a background service. PostgreSQL holds everything except report PDFs. Select a component for what it does and where it lives.</p>
+  </header>
+  <div class="diagram"><svg id="arch" viewBox="0 0 1060 520" width="100%" role="img" aria-label="Component diagram"></svg></div>
+  <div class="card" id="archInfo" style="margin-top:12px" aria-live="polite"></div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card">
+      <h3>Backend layout</h3>
+      <ul class="small">
+        <li><code>Domain/Entities</code>, <code>Domain/Enums</code>: the EF Core model. Entity files group members under <code>// Keys</code>, <code>// Table properties</code>, <code>// Metadata</code>, <code>// Navigation properties</code>, <code>// Methods</code>.</li>
+        <li><code>Features/&lt;Area&gt;/</code>: vertical slices. One static class per use case with a <code>Handle</code> method returning a <code>Results&lt;…&gt;</code> union of <code>TypedResults</code>, plus an <code>&lt;Area&gt;Endpoints.cs</code> mapped under <code>/api</code> in <code>Program.cs</code>.</li>
+        <li><code>Infrastructure/Data</code>: <code>ApplicationDbContext</code> configures every relationship in <code>OnModelCreating</code>; migrations live beside it.</li>
+        <li><code>Infrastructure/Identity</code>: cookie + bearer auth, the fallback policy, the one-hour setup token.</li>
+        <li><code>Infrastructure/Security/CredentialProtector</code>: AES-GCM for stored target secrets.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Request pipeline (<code>Program.cs</code>)</h3>
+      <ol class="small">
+        <li>One summary log line per request: path only, never the query string; <code>/api/simulator/…</code> is cut because the token is the key.</li>
+        <li><code>UseHttpsRedirection</code> → <code>UseDefaultFiles</code> / <code>UseStaticFiles</code> (the built frontend).</li>
+        <li><code>UseAuthentication</code> → <code>UseAuthorization</code>. The fallback policy requires a signed-in user whose password change is not pending.</li>
+        <li><code>/api</code> group: Auth, Projects, ApiSpecs, Scenarios, Environments, TestRuns (incl. simulator), Findings, Reports, Members, Users.</li>
+        <li>Any other non-file path falls back to <code>index.html</code> (SPA routing).</li>
+        <li>Development only: <code>/openapi/v1.json</code> and <code>/scalar</code>.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Access model</h3>
+      <ul class="small">
+        <li><b>System role</b> <code>SuperAdmin</code>: a role and a policy. Creates accounts (<code>POST /api/users</code>). There is no public registration and no default credential.</li>
+        <li><b>Project roles</b> Owner, Editor, Viewer, from <code>ProjectMembers</code>. <code>ProjectAccess.RoleAsync</code> returns the caller's role or null.</li>
+        <li>Not a member → <b>404</b>, never 403, so a project's existence does not leak. Viewer attempting a change → <b>403</b>.</li>
+        <li>Web: HttpOnly cookie, SameSite=Lax. API clients: bearer token (15 min) + refresh.</li>
+        <li>Pending password change: only <code>me</code>, <code>change-password</code>, <code>logout</code> are reachable.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Frontend</h3>
+      <ul class="small">
+        <li>SvelteKit (Svelte 5 runes), TypeScript, Tailwind v4, Inter bundled. No external fonts or CDNs.</li>
+        <li><code>(auth)</code>: <code>/install</code>, <code>/login</code>, <code>/setup</code>. <code>(app)</code>: <code>/projects/[id]/{spec, scenarios, settings, runs, findings, team}</code> and <code>/team</code>.</li>
+        <li><code>(app)</code> is client-only (<code>ssr = false</code>): the HttpOnly cookie reaches <code>/api</code> only through the browser.</li>
+        <li>Response types in <code>src/lib/api.ts</code>. Scores and weights are read as stored, never computed client-side.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== API ============================== -->
+<section class="s" id="api">
+  <header>
+    <div class="kick">API surface</div>
+    <h2>Every route, by slice</h2>
+    <p>All routes sit under <code>/api</code> and require a signed-in user unless marked otherwise. Project routes apply the 404/403 rule above.</p>
+  </header>
+  <div class="toolbar">
+    <input class="search" id="apiQ" type="search" placeholder="Filter routes, handlers…" aria-label="Filter routes">
+    <span id="apiAreas" class="toolbar" style="margin:0"></span>
+  </div>
+  <div class="card scroll" style="padding:0"><table id="apiTable"><thead><tr><th>Method</th><th>Route</th><th>Handler</th><th>Access</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- ============================== ERD ============================== -->
+<section class="s" id="erd">
+  <header>
+    <div class="kick">Entity relationship diagram</div>
+    <h2>Twenty-two tables, four groups</h2>
+    <p>Boxes list keys only; select one for every column and relation. Line colour is the delete behaviour, dashed lines are optional foreign keys. Arrows point at the referenced (principal) table.</p>
+  </header>
+  <div class="toolbar">
+    <span id="erdGroups" class="toolbar" style="margin:0"></span>
+    <span class="sp" style="flex:1"></span>
+    <button class="btn" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+    <button class="btn" id="zoomFit" type="button">Fit</button>
+    <button class="btn" id="zoomIn" type="button" aria-label="Zoom in">+</button>
+  </div>
+  <div class="legend" style="margin-bottom:8px">
+    <span><i style="border-color:var(--bad)"></i>Cascade (run-owned data)</span>
+    <span><i style="border-color:var(--accent)"></i>Restrict (catalog references)</span>
+    <span><i style="border-color:var(--inf)"></i>No action (between run dependents)</span>
+    <span><i style="border-color:var(--muted);border-top-style:dashed"></i>Optional FK</span>
+  </div>
+  <div class="erd-wrap">
+    <div class="diagram" id="erdBox" style="max-height:78vh"><svg id="erdSvg" role="img" aria-label="Entity relationship diagram"></svg></div>
+    <aside class="card panel" id="erdPanel" aria-live="polite"></aside>
+  </div>
+</section>
+
+<!-- ============================== TABLES ============================== -->
+<section class="s" id="tables">
+  <header>
+    <div class="kick">Data dictionary</div>
+    <h2>Tables and columns</h2>
+    <p>Types, nullability, keys, indexes and check constraints come straight from the EF Core model snapshot; column notes come from the comments in the entity files. Search matches table, column and note text.</p>
+  </header>
+  <div class="toolbar">
+    <input class="search" id="tblQ" type="search" placeholder="Search tables and columns…" aria-label="Search tables and columns">
+    <span id="tblGroups" class="toolbar" style="margin:0"></span>
+    <button class="btn" id="expandAll" type="button">Expand all</button>
+    <button class="btn" id="collapseAll" type="button">Collapse all</button>
+  </div>
+  <div id="tblList"></div>
+</section>
+
+<!-- ============================== ENUMS ============================== -->
+<section class="s" id="enums">
+  <header>
+    <div class="kick">Enums</div>
+    <h2>Stored as integers, so values are only appended</h2>
+    <p>Every enum column is an <code>integer</code>. Reordering or inserting a value would silently change the meaning of stored rows, which is why later values are appended at the end. <code>ScoringCategory</code> is also stored by name inside <code>jsonb</code>, so renaming one changes stored data.</p>
+  </header>
+  <div class="grid g2" id="enumList"></div>
+</section>
+
+<!-- ============================== LIFECYCLE ============================== -->
+<section class="s" id="lifecycle">
+  <header>
+    <div class="kick">Run lifecycle</div>
+    <h2>How a test run moves through the database</h2>
+    <p><code>RunExecutor</code> is a hosted service that polls every 2 s for the oldest Queued run. Every state change is a conditional <code>ExecuteUpdateAsync</code> (<code>WHERE Status = …</code>), so a cancel and the runner can race without overwriting each other.</p>
+  </header>
+  <div class="grid g2">
+    <div class="card">
+      <h3>TestRun.Status</h3>
+      <div class="sm"><span class="st q">Queued</span><span class="arrow">→ claimed by the runner →</span><span class="st warn">Running</span></div>
+      <div class="sm"><span class="st warn">Running</span><span class="arrow">→</span><span class="st ok">Completed</span><span class="small muted">every execution Completed; the only status that gets a score</span></div>
+      <div class="sm"><span class="st warn">Running</span><span class="arrow">→</span><span class="st">PartiallyCompleted</span><span class="small muted">some executions Completed</span></div>
+      <div class="sm"><span class="st warn">Running</span><span class="arrow">→</span><span class="st bad">Failed</span><span class="small muted">none Completed, or the backend restarted mid-run</span></div>
+      <div class="sm"><span class="st q">Queued</span><span class="arrow">/</span><span class="st warn">Running</span><span class="arrow">→ user cancels →</span><span class="st bad">Cancelled</span></div>
+    </div>
+    <div class="card">
+      <h3>ScenarioExecution.Status</h3>
+      <div class="sm"><span class="st q">Queued</span><span class="arrow">→</span><span class="st warn">Running</span><span class="arrow">→</span><span class="st ok">Completed</span><span class="small muted">evaluated into findings</span></div>
+      <div class="sm"><span class="st warn">Running</span><span class="arrow">→</span><span class="st bad">Failed</span><span class="small muted">runner failure after its retries (0–3), or restart</span></div>
+      <div class="sm"><span class="st q">Queued</span><span class="arrow">→</span><span class="st">Skipped</span><span class="small muted">unreachable target, no dependency URL, unfillable request, or the run ended first</span></div>
+      <p class="small muted">Only Completed executions produce findings. Skipped and runner-failed ones carry a <code>FailureReason</code> and are never counted against the target.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>Rows written per run</h3>
+    <ol class="small">
+      <li><b>Create</b> (<code>CreateRun</code>): one <code>TestRuns</code> row (Queued, <code>RunConfig</code> snapshot, <code>ScoringVersion</code> "1.0") and one <code>ScenarioExecutions</code> row per selected scenario, snapshotting type, parameters, invariants and the endpoint's test values.</li>
+      <li><b>Execute</b>: each request becomes an <code>HttpObservations</code> row (raw evidence only: method, path, timing, the target's status and the status the runner received, outcome type, <code>Metadata</code> jsonb with e.g. <code>runnerAttempt</code>, <code>dependencyCalls</code>).</li>
+      <li><b>Evaluate</b> (<code>Evaluator</code>): each Completed execution yields one or more <code>ResilienceFindings</code>; its <code>Outcome</code> is the worst finding. <code>Recommender</code> adds one <code>Recommendations</code> row per Fail/Degraded finding.</li>
+      <li><b>Score</b> (<code>Scorer</code>, Completed runs only, one transaction): <code>ResilienceScore</code>, <code>EvidenceCoverage</code>, <code>CategoryScores</code> on the run, plus one <code>EndpointResults</code> row per endpoint with a scored finding.</li>
+      <li><b>Report</b> (on demand): the PDF goes to disk under <code>Reports:Path</code>; a <code>Reports</code> row keeps its storage key and version.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============================== SCORING ============================== -->
+<section class="s" id="scoring">
+  <header>
+    <div class="kick">Scoring version 1.0</div>
+    <h2>Try the score</h2>
+    <p>The same method as <code>Scorer.Score</code>: Pass = 100, Degraded = 50, Fail = 0; a category score is the mean of its scored findings; Inconclusive and Not applicable are unscored; a category with no scored findings drops out and its weight is shared among the rest. Change the counts to see the redistribution.</p>
+  </header>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) 260px;align-items:start" id="calcWrap">
+    <div class="card scroll calc" style="padding:0"><table id="calc"><thead><tr><th>Category</th><th>Weight</th><th>Pass</th><th>Degraded</th><th>Fail</th><th>Inconcl.</th><th>Category score</th><th>Effective weight</th></tr></thead><tbody></tbody></table></div>
+    <div class="card">
+      <div class="muted small">Resilience Score</div>
+      <div class="big" id="calcScore">–</div>
+      <div class="muted small" style="margin-top:12px">Evidence coverage</div>
+      <div style="font-size:1.4rem;font-weight:700" id="calcCov">–</div>
+      <p class="small muted">Scored findings ÷ (scored + Inconclusive). Rounded to 2 places, midpoint away from zero.</p>
+      <button class="btn" id="calcReset" type="button">Reset example</button>
+    </div>
+  </div>
+  <style>@media (max-width: 860px) { #calcWrap { grid-template-columns: 1fr !important; } }</style>
+</section>
+
+<!-- ============================== DECISIONS ============================== -->
+<section class="s" id="decisions">
+  <header>
+    <div class="kick">Design decisions</div>
+    <h2>Why the schema and the code look the way they do</h2>
+    <p>Each card names the decision, the reason, what was given up, and where to find it. Sources: <code>PROJECT.md</code> (10.2, 12.3, 14, 20, 26), <code>CLAUDE.md</code> and the code comments.</p>
+  </header>
+  <div class="toolbar"><span id="decAreas" class="toolbar" style="margin:0"></span></div>
+  <div class="grid g2" id="decList"></div>
+</section>
+
+<!-- ============================== MIGRATIONS ============================== -->
+<section class="s" id="migrations">
+  <header>
+    <div class="kick">Migrations</div>
+    <h2>How the schema got here</h2>
+    <p>In <code>Backend/Infrastructure/Data/Migrations</code>. Applied with <code>make migrate</code> in development, or at startup when <code>Database:MigrateOnStartup=true</code> (the compose install).</p>
+  </header>
+  <div class="card"><ol class="tl" id="migList"></ol></div>
+</section>
+
+<!-- ============================== GLOSSARY ============================== -->
+<section class="s" id="glossary">
+  <header>
+    <div class="kick">Glossary</div>
+    <h2>The words the code, the UI and the docs use</h2>
+    <p>From <code>GLOSSARY.md</code>. "Avoid" lists the synonyms not to use.</p>
+  </header>
+  <div class="toolbar"><input class="search" id="gloQ" type="search" placeholder="Search terms…" aria-label="Search glossary"></div>
+  <div class="grid g2" id="gloList"></div>
+</section>
+</main>
+</div>
+
+<script type="application/json" id="schemaData">[{"entity":"ApiEndpoint","table":"ApiEndpoints","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ApiSpecId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Path","clr":"string","type":"character varying(1024)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"HttpMethod","clr":"string","type":"character varying(16)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"OperationId","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Optional OpenAPI label; ApiSpecId + Path + HttpMethod remains the canonical identity.","cs":"string?"},{"name":"Tags","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"Parameters","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"RequestBodySchema","clr":"JsonDocument","type":"jsonb","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument?"},{"name":"Responses","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"SecurityRequirements","clr":"JsonDocument","type":"jsonb","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument?"},{"name":"IsDeprecated","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"bool"},{"name":"Testing","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"Carried over to the matching endpoint (same path and method) when the spec is re-imported.","cs":"EndpointTesting"},{"name":"TestValues","clr":"JsonDocument","type":"jsonb","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Values an owner or editor saved for the runner to send (Features/ApiSpecs/TestValues); carried over like Testing.","cs":"JsonDocument?"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["ApiSpecId","Path","HttpMethod"],"unique":true,"name":null,"filter":null}],"checks":[],"fks":[{"to":"ApiSpec","nav":"ApiSpec","columns":["ApiSpecId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"Endpoints"}]},{"entity":"ApiEnvironment","table":"ApiEnvironments","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ProjectId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Name","clr":"string","type":"character varying(200)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"BaseUrl","clr":"string","type":"character varying(2048)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"VerifyTls","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"bool"},{"name":"IsDefault","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"bool"},{"name":"Kind","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"EnvironmentKind"},{"name":"RequestTimeoutSeconds","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"Upper bound per scenario request, so a hung target cannot stall a run.","cs":"int"},{"name":"DependencyUrl","clr":"string","type":"character varying(2048)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"The service the target calls. The dependency simulator forwards the target's calls here between faults.","cs":"string?"},{"name":"SimulatorToken","clr":"string","type":"character varying(64)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"The simulator route's key: random, set with the dependency URL and replaced whenever it changes or an owner or editor leaves, so a link someone once saw stops working. Null without a dependency URL.","cs":"string?"},{"name":"AuthorizationConfirmedById","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Who confirmed they own or may test this target (and that it is not production), and when.","cs":"Guid?"},{"name":"AuthorizationConfirmedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"DateTimeOffset?"},{"name":"CreatedById","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"Guid"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"},{"name":"UpdatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[["Id","ProjectId"]],"indexes":[{"columns":["AuthorizationConfirmedById"],"unique":false,"name":null,"filter":null},{"columns":["CreatedById"],"unique":false,"name":null,"filter":null},{"columns":["ProjectId"],"unique":true,"name":null,"filter":"\"IsDefault\" = TRUE"},{"columns":["SimulatorToken"],"unique":true,"name":null,"filter":null},{"columns":["ProjectId","Name"],"unique":true,"name":null,"filter":null}],"checks":[{"name":"CK_ApiEnvironments_RequestTimeoutSeconds","sql":"\"RequestTimeoutSeconds\" BETWEEN 1 AND 300"}],"fks":[{"to":"User","nav":"AuthorizationConfirmedBy","columns":["AuthorizationConfirmedById"],"principal":null,"onDelete":"Restrict","required":false,"inverse":null},{"to":"User","nav":"CreatedBy","columns":["CreatedById"],"principal":null,"onDelete":"Restrict","required":true,"inverse":null},{"to":"Project","nav":"Project","columns":["ProjectId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"Environments"}]},{"entity":"ApiSpec","table":"ApiSpecs","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ProjectId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Title","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"VersionLabel","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"OpenApiVersion","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"SourceFilename","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"SourceType","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ApiSpecSourceType"},{"name":"SourceUrl","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"SourceFormat","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ApiSpecFormat"},{"name":"OriginalDocument","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"ParsedDocument","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"SpecHash","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"IsActive","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"The project's single current specification; inactive versions remain available to historical runs.","cs":"bool"},{"name":"UploadedById","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"Guid"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[["Id","ProjectId"]],"indexes":[{"columns":["ProjectId"],"unique":true,"name":null,"filter":"\"IsActive\" = TRUE"},{"columns":["UploadedById"],"unique":false,"name":null,"filter":null},{"columns":["ProjectId","CreatedAt"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"Project","nav":"Project","columns":["ProjectId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"ApiSpecs"},{"to":"User","nav":"UploadedBy","columns":["UploadedById"],"principal":null,"onDelete":"Restrict","required":true,"inverse":null}]},{"entity":"AuthProfile","table":"AuthProfiles","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EnvironmentId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Name","clr":"string","type":"character varying(200)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"AuthType","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"AuthType"},{"name":"PublicConfig","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"SecretCipherText","clr":"byte[]","type":"bytea","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Protected target credentials belong here, never in PublicConfig.","cs":"byte[]?"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"},{"name":"UpdatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[["Id","EnvironmentId"]],"indexes":[{"columns":["EnvironmentId","Name"],"unique":true,"name":null,"filter":null}],"checks":[],"fks":[{"to":"ApiEnvironment","nav":"Environment","columns":["EnvironmentId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"AuthProfiles"}]},{"entity":"ChaosScenario","table":"ChaosScenarios","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EndpointId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ScenarioType","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ScenarioType"},{"name":"Parameters","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"IsDefaultEnabled","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"bool"},{"name":"Reason","clr":"string","type":"character varying(500)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"Why the generator chose this fault for the endpoint, shown to users.","cs":"string"},{"name":"Invariants","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"Structured assertions: a JSON array of { \"type\", \"params\", \"readBack\"? } objects.","cs":"JsonDocument"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[["Id","EndpointId"]],"indexes":[{"columns":["EndpointId","CreatedAt"],"unique":false,"name":null,"filter":null},{"columns":["EndpointId","ScenarioType"],"unique":true,"name":null,"filter":null}],"checks":[],"fks":[{"to":"ApiEndpoint","nav":"Endpoint","columns":["EndpointId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"ChaosScenarios"}]},{"entity":"EndpointResult","table":"EndpointResults","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"TestRunId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EndpointId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"RetryScore","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"TimeoutScore","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"CircuitBreakerScore","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"FallbackScore","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"IdempotencyScore","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"OverallScore","clr":"decimal","type":"numeric(5,2)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal"},{"name":"Grade","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"Evidence","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["EndpointId"],"unique":false,"name":null,"filter":null},{"columns":["TestRunId","EndpointId"],"unique":true,"name":null,"filter":null}],"checks":[{"name":"CK_EndpointResults_Scores","sql":"\"RetryScore\" BETWEEN 0 AND 100 AND \"TimeoutScore\" BETWEEN 0 AND 100 AND \"CircuitBreakerScore\" BETWEEN 0 AND 100 AND \"FallbackScore\" BETWEEN 0 AND 100 AND \"IdempotencyScore\" BETWEEN 0 AND 100 AND \"OverallScore\" BETWEEN 0 AND 100"}],"fks":[{"to":"ApiEndpoint","nav":"Endpoint","columns":["EndpointId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"Results"},{"to":"TestRun","nav":"TestRun","columns":["TestRunId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"EndpointResults"}]},{"entity":"EnvironmentHeader","table":"EnvironmentHeaders","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EnvironmentId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Name","clr":"string","type":"character varying(200)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Value","clr":"string","type":"character varying(4096)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Plain value; null when the header is secret.","cs":"string?"},{"name":"SecretCipherText","clr":"byte[]","type":"bytea","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Secret value, encrypted like credentials; only Hint (the last 4 characters) is ever shown.","cs":"byte[]?"},{"name":"Hint","clr":"string","type":"character varying(4)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"AppliesTo","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"JSON array of \"METHOD /path\" operations; empty means all requests.","cs":"JsonDocument"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["EnvironmentId","Name"],"unique":true,"name":null,"filter":null}],"checks":[],"fks":[{"to":"ApiEnvironment","nav":"Environment","columns":["EnvironmentId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"Headers"}]},{"entity":"HttpObservation","table":"HttpObservations","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ScenarioExecutionId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"AttemptNo","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int"},{"name":"CorrelationId","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"Guid?"},{"name":"RequestMethod","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"RequestPath","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"RequestStartedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"DateTimeOffset"},{"name":"RequestCompletedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"DateTimeOffset?"},{"name":"DurationMs","clr":"long?","type":"bigint","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"long?"},{"name":"UpstreamStatusCode","clr":"int?","type":"integer","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int?"},{"name":"ClientStatusCode","clr":"int?","type":"integer","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int?"},{"name":"OutcomeType","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ObservationOutcomeType"},{"name":"RequestBytes","clr":"long?","type":"bigint","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"long?"},{"name":"ResponseBytes","clr":"long?","type":"bigint","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"long?"},{"name":"ErrorType","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"Metadata","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["ScenarioExecutionId","AttemptNo"],"unique":false,"name":null,"filter":null}],"checks":[{"name":"CK_HttpObservations_AttemptNo","sql":"\"AttemptNo\" >= 1"}],"fks":[{"to":"ScenarioExecution","nav":"ScenarioExecution","columns":["ScenarioExecutionId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"Observations"}]},{"entity":"Project","table":"Projects","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Name","clr":"string","type":"character varying(200)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Description","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"CreatedById","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"Guid"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"},{"name":"UpdatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"},{"name":"ArchivedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["CreatedAt"],"unique":false,"name":null,"filter":null},{"columns":["CreatedById"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"User","nav":"CreatedBy","columns":["CreatedById"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"CreatedProjects"}]},{"entity":"ProjectMember","table":"ProjectMembers","columns":[{"name":"ProjectId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"UserId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Role","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ProjectRole"},{"name":"JoinedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"Original membership creation time; removal and reactivation do not reset it.","cs":"DateTimeOffset"},{"name":"RemovedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"},{"name":"RemovedById","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"Who removed the member; null while active and for removals recorded before this was tracked.","cs":"Guid?"}],"pk":["ProjectId","UserId"],"alternateKeys":[],"indexes":[{"columns":["RemovedById"],"unique":false,"name":null,"filter":null},{"columns":["UserId"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"Project","nav":"Project","columns":["ProjectId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"Members"},{"to":"User","nav":"RemovedBy","columns":["RemovedById"],"principal":null,"onDelete":"Restrict","required":false,"inverse":null},{"to":"User","nav":"User","columns":["UserId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"ProjectMemberships"}]},{"entity":"Recommendation","table":"Recommendations","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"TestRunId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EndpointId","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid?"},{"name":"ScenarioExecutionId","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid?"},{"name":"ResilienceFindingId","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid?"},{"name":"Category","clr":"string","type":"character varying(100)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Severity","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"RecommendationSeverity"},{"name":"Title","clr":"string","type":"character varying(500)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Description","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Remediation","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"Evidence","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["EndpointId"],"unique":false,"name":null,"filter":null},{"columns":["ResilienceFindingId"],"unique":false,"name":null,"filter":null},{"columns":["ScenarioExecutionId"],"unique":false,"name":null,"filter":null},{"columns":["TestRunId","CreatedAt"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"ApiEndpoint","nav":"Endpoint","columns":["EndpointId"],"principal":null,"onDelete":"Restrict","required":false,"inverse":null},{"to":"ResilienceFinding","nav":"ResilienceFinding","columns":["ResilienceFindingId"],"principal":null,"onDelete":"NoAction","required":false,"inverse":null},{"to":"ScenarioExecution","nav":"ScenarioExecution","columns":["ScenarioExecutionId"],"principal":null,"onDelete":"NoAction","required":false,"inverse":null},{"to":"TestRun","nav":"TestRun","columns":["TestRunId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"Recommendations"}]},{"entity":"Report","table":"Reports","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"TestRunId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"Version","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int"},{"name":"Format","clr":"string","type":"character varying(32)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"FileName","clr":"string","type":"character varying(512)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"StorageKey","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"GeneratedById","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"Guid?"},{"name":"GeneratedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["GeneratedById"],"unique":false,"name":null,"filter":null},{"columns":["TestRunId","Version"],"unique":true,"name":null,"filter":null}],"checks":[{"name":"CK_Reports_Version","sql":"\"Version\" >= 1"}],"fks":[{"to":"User","nav":"GeneratedBy","columns":["GeneratedById"],"principal":null,"onDelete":"Restrict","required":false,"inverse":null},{"to":"TestRun","nav":"TestRun","columns":["TestRunId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"Reports"}]},{"entity":"ResilienceFinding","table":"ResilienceFindings","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"TestRunId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EndpointId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ScenarioExecutionId","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid?"},{"name":"Pattern","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ResiliencePattern"},{"name":"Category","clr":"int?","type":"integer","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Null on findings saved before categories were stored; Scorer.CategoryOf stands in for those.","cs":"ScoringCategory?"},{"name":"Outcome","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ResilienceFindingOutcome"},{"name":"Severity","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"RecommendationSeverity"},{"name":"Summary","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Evidence","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["EndpointId"],"unique":false,"name":null,"filter":null},{"columns":["ScenarioExecutionId"],"unique":false,"name":null,"filter":null},{"columns":["TestRunId","CreatedAt"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"ApiEndpoint","nav":"Endpoint","columns":["EndpointId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"ResilienceFindings"},{"to":"ScenarioExecution","nav":"ScenarioExecution","columns":["ScenarioExecutionId"],"principal":null,"onDelete":"NoAction","required":false,"inverse":null},{"to":"TestRun","nav":"TestRun","columns":["TestRunId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"ResilienceFindings"}]},{"entity":"ScenarioExecution","table":"ScenarioExecutions","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"TestRunId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EndpointId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ScenarioId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"SequenceNo","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int"},{"name":"ScenarioType","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"Execution-time snapshots preserve historical TestRuns when a generated scenario is edited or regenerated.","cs":"ScenarioType"},{"name":"Parameters","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"Invariants","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"TestValues","clr":"JsonDocument","type":"jsonb","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"The endpoint's saved test values when the run was created; the runner sends these, not the live ones.","cs":"JsonDocument?"},{"name":"Status","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ScenarioExecutionStatus"},{"name":"Outcome","clr":"int?","type":"integer","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"ScenarioOutcome?"},{"name":"Score","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"FailureReason","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"StartedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"},{"name":"CompletedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["EndpointId"],"unique":false,"name":null,"filter":null},{"columns":["TestRunId"],"unique":false,"name":"IX_ScenarioExecutions_TestRunId_Queued","filter":"\"Status\" = 0"},{"columns":["ScenarioId","EndpointId"],"unique":false,"name":null,"filter":null},{"columns":["TestRunId","SequenceNo"],"unique":true,"name":null,"filter":null}],"checks":[{"name":"CK_ScenarioExecutions_Score","sql":"\"Score\" BETWEEN 0 AND 100"},{"name":"CK_ScenarioExecutions_SequenceNo","sql":"\"SequenceNo\" >= 1"}],"fks":[{"to":"ApiEndpoint","nav":"Endpoint","columns":["EndpointId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"ScenarioExecutions"},{"to":"TestRun","nav":"TestRun","columns":["TestRunId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":"ScenarioExecutions"},{"to":"ChaosScenario","nav":"Scenario","columns":["ScenarioId","EndpointId"],"principal":["Id","EndpointId"],"onDelete":"Restrict","required":true,"inverse":"ScenarioExecutions"}]},{"entity":"TestRun","table":"TestRuns","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ProjectId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"ApiSpecId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"EnvironmentId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid"},{"name":"AuthProfileId","clr":"Guid?","type":"uuid","nullable":true,"default":null,"concurrency":false,"section":"Keys","note":"","cs":"Guid?"},{"name":"Status","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"TestRunStatus"},{"name":"RunConfig","clr":"JsonDocument","type":"jsonb","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"JsonDocument"},{"name":"TotalScenarios","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int"},{"name":"CompletedScenarios","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"int"},{"name":"ResilienceScore","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"decimal?"},{"name":"EvidenceCoverage","clr":"decimal?","type":"numeric(5,2)","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"Scored findings out of scored plus Inconclusive, 0 to 100; null until the run is scored.","cs":"decimal?"},{"name":"CategoryScores","clr":"JsonDocument","type":"jsonb","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"The category scores behind ResilienceScore, as Scorer wrote them; null until the run is scored.","cs":"JsonDocument?"},{"name":"ScoringVersion","clr":"string","type":"character varying(32)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"FailureMessage","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string?"},{"name":"RequestedById","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"Guid"},{"name":"StartedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"},{"name":"CompletedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["RequestedById"],"unique":false,"name":null,"filter":null},{"columns":["ApiSpecId","ProjectId"],"unique":false,"name":null,"filter":null},{"columns":["AuthProfileId","EnvironmentId"],"unique":false,"name":null,"filter":null},{"columns":["EnvironmentId","ProjectId"],"unique":false,"name":null,"filter":null},{"columns":["ProjectId","CreatedAt"],"unique":false,"name":null,"filter":null},{"columns":["Status","CreatedAt"],"unique":false,"name":null,"filter":null}],"checks":[{"name":"CK_TestRuns_EvidenceCoverage","sql":"\"EvidenceCoverage\" BETWEEN 0 AND 100"},{"name":"CK_TestRuns_ResilienceScore","sql":"\"ResilienceScore\" BETWEEN 0 AND 100"},{"name":"CK_TestRuns_ScenarioCounts","sql":"\"TotalScenarios\" >= 0 AND \"CompletedScenarios\" >= 0 AND \"CompletedScenarios\" <= \"TotalScenarios\""}],"fks":[{"to":"Project","nav":"Project","columns":["ProjectId"],"principal":null,"onDelete":"Restrict","required":true,"inverse":"TestRuns"},{"to":"User","nav":"RequestedBy","columns":["RequestedById"],"principal":null,"onDelete":"Restrict","required":true,"inverse":null},{"to":"ApiSpec","nav":"ApiSpec","columns":["ApiSpecId","ProjectId"],"principal":["Id","ProjectId"],"onDelete":"Restrict","required":true,"inverse":null},{"to":"AuthProfile","nav":"AuthProfile","columns":["AuthProfileId","EnvironmentId"],"principal":["Id","EnvironmentId"],"onDelete":"Restrict","required":false,"inverse":null},{"to":"ApiEnvironment","nav":"Environment","columns":["EnvironmentId","ProjectId"],"principal":["Id","ProjectId"],"onDelete":"Restrict","required":true,"inverse":"TestRuns"}]},{"entity":"User","table":"AspNetUsers","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"Firstname","clr":"string","type":"character varying(100)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"Lastname","clr":"string","type":"character varying(100)","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"DisplayName","clr":"string","type":"text","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"string"},{"name":"MustChangePassword","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Table properties","note":"","cs":"bool"},{"name":"CreatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"},{"name":"UpdatedAt","clr":"DateTimeOffset","type":"timestamp with time zone","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset"},{"name":"IsDeleted","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"bool"},{"name":"DeletedAt","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Metadata","note":"","cs":"DateTimeOffset?"},{"name":"AccessFailedCount","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"ConcurrencyStamp","clr":"string","type":"text","nullable":true,"default":null,"concurrency":true,"section":"Identity","note":""},{"name":"Email","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"EmailConfirmed","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"LockoutEnabled","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"LockoutEnd","clr":"DateTimeOffset?","type":"timestamp with time zone","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"NormalizedEmail","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"NormalizedUserName","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"PasswordHash","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"PhoneNumber","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"PhoneNumberConfirmed","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"SecurityStamp","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"TwoFactorEnabled","clr":"bool","type":"boolean","nullable":false,"default":null,"concurrency":false,"section":"Identity","note":""},{"name":"UserName","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false,"section":"Identity","note":""}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["IsDeleted"],"unique":false,"name":null,"filter":null},{"columns":["NormalizedEmail"],"unique":true,"name":"EmailIndex","filter":null},{"columns":["NormalizedUserName"],"unique":true,"name":"UserNameIndex","filter":null}],"checks":[],"fks":[]},{"entity":"IdentityRole","table":"AspNetRoles","columns":[{"name":"Id","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false},{"name":"ConcurrencyStamp","clr":"string","type":"text","nullable":true,"default":null,"concurrency":true},{"name":"Name","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false},{"name":"NormalizedName","clr":"string","type":"character varying(256)","nullable":true,"default":null,"concurrency":false}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["NormalizedName"],"unique":true,"name":"RoleNameIndex","filter":null}],"checks":[],"fks":[]},{"entity":"IdentityRoleClaim","table":"AspNetRoleClaims","columns":[{"name":"Id","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false},{"name":"ClaimType","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"ClaimValue","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"RoleId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["RoleId"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"IdentityRole","nav":null,"columns":["RoleId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":null}]},{"entity":"IdentityUserClaim","table":"AspNetUserClaims","columns":[{"name":"Id","clr":"int","type":"integer","nullable":false,"default":null,"concurrency":false},{"name":"ClaimType","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"ClaimValue","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"UserId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false}],"pk":["Id"],"alternateKeys":[],"indexes":[{"columns":["UserId"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"User","nav":null,"columns":["UserId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":null}]},{"entity":"IdentityUserLogin","table":"AspNetUserLogins","columns":[{"name":"LoginProvider","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"ProviderKey","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"ProviderDisplayName","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"UserId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false}],"pk":["LoginProvider","ProviderKey"],"alternateKeys":[],"indexes":[{"columns":["UserId"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"User","nav":null,"columns":["UserId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":null}]},{"entity":"IdentityUserRole","table":"AspNetUserRoles","columns":[{"name":"UserId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false},{"name":"RoleId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false}],"pk":["UserId","RoleId"],"alternateKeys":[],"indexes":[{"columns":["RoleId"],"unique":false,"name":null,"filter":null}],"checks":[],"fks":[{"to":"IdentityRole","nav":null,"columns":["RoleId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":null},{"to":"User","nav":null,"columns":["UserId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":null}]},{"entity":"IdentityUserToken","table":"AspNetUserTokens","columns":[{"name":"UserId","clr":"Guid","type":"uuid","nullable":false,"default":null,"concurrency":false},{"name":"LoginProvider","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"Name","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false},{"name":"Value","clr":"string","type":"text","nullable":true,"default":null,"concurrency":false}],"pk":["UserId","LoginProvider","Name"],"alternateKeys":[],"indexes":[],"checks":[],"fks":[{"to":"User","nav":null,"columns":["UserId"],"principal":null,"onDelete":"Cascade","required":true,"inverse":null}]}]</script>
+<script type="application/json" id="glossaryData">[{"term":"Instance","group":"Instances","def":"One running ChaosLab, with its own database, users and projects.","avoid":"Server, deployment, tenant"},{"term":"Installation","group":"Instances","def":"Getting an instance running, from the container image or from the source.","avoid":"Setup, deploy"},{"term":"First-run setup","group":"Instances","def":"Creating an instance's SuperAdmin through its setup link. It happens once per instance.","avoid":"Install, initialization, onboarding"},{"term":"Setup link","group":"Instances","def":"The secret, one-hour link an instance prints before first-run setup.","avoid":"Install link, setup token, invite"},{"term":"SuperAdmin","group":"People and access","def":"The system role that administers a ChaosLab instance and creates its user accounts. It is separate from any project role.","avoid":"Admin, root"},{"term":"Project","group":"People and access","def":"A workspace for testing one API. It holds that API's spec, environments, scenarios and test runs.","avoid":"Workspace, app"},{"term":"Project membership","group":"People and access","def":"A user's Owner, Editor, or Viewer access to one project. Removing and re-adding a member changes the same membership.","avoid":"Share, project role assignment"},{"term":"Target API","group":"The API under test","def":"The running API that ChaosLab tests. ChaosLab never tests a spec on its own, and never a production target.","avoid":"System under test, service, backend"},{"term":"Environment","group":"The API under test","def":"A project's record of where its target API runs and how to reach it, such as the base URL, kind, headers, credentials and dependency.","avoid":"API configuration, target configuration, server"},{"term":"Environment kind","group":"The API under test","def":"Development, Test, Staging, or Production mirror. A Production mirror is an isolated copy of production, never production itself.","avoid":""},{"term":"Authorization confirmation","group":"The API under test","def":"A user's statement that they own the target API or are authorized to test it.","avoid":""},{"term":"Auth profile","group":"The API under test","def":"The test credentials and scheme (Bearer token, API key, Basic, or none) that ChaosLab uses to call the target API in one environment.","avoid":"Login, account, auth config"},{"term":"Dependency","group":"The API under test","def":"A service the target API calls. An environment names at most one, by its dependency URL.","avoid":"Downstream, upstream service"},{"term":"Dependency simulator","group":"The API under test","def":"ChaosLab's stand-in for the dependency. The target is configured to call it instead. It passes calls through to the dependency, and applies the fault while a dependency-path fault is being injected: it cuts the calls for a dependency failure, answers them itself for a 5xx storm or 429 throttle, and corrupts or empties the dependency's answer for malformed JSON or an empty response.","avoid":"Proxy, mock"},{"term":"Spec","group":"Specs and endpoints","def":"An imported OpenAPI 3.x document that describes the target API. It is used to plan scenarios and never replaces a running target.","avoid":"Swagger, schema, contract, definition"},{"term":"Spec re-import","group":"Specs and endpoints","def":"Importing a newer version of a project's spec. Endpoints and scenarios follow the new version; an identical document changes nothing.","avoid":"Spec update, refresh"},{"term":"Endpoint","group":"Specs and endpoints","def":"One HTTP method on one path of the spec, for example `POST /orders`.","avoid":"Operation, route, path"},{"term":"Endpoint testing","group":"Specs and endpoints","def":"Whether an endpoint is Included, Excluded, or Never test. Excluded leaves it out by choice; Never test marks it as unsafe to call at all.","avoid":""},{"term":"Chaos primitive","group":"Scenarios","def":"One of exactly nine kinds of failure ChaosLab injects: Latency, 5xx Storm, 429 Throttle, Timeout / Drop, Malformed JSON, Empty Response, Slow Drip, Authentication Expiry, and DNS / Dependency-Resolution Failure.","avoid":"Fault type, chaos type, attack"},{"term":"Duplicate request","group":"Scenarios","def":"A behavioral scenario that sends the same state-changing request more than once to test idempotency. It is not a chaos primitive.","avoid":"Replay, race test"},{"term":"Fault","group":"Scenarios","def":"One failure applied during a scenario execution, such as a delayed response or a cut dependency call. The request it is applied to is the faulted request.","avoid":"Error, chaos"},{"term":"Baseline","group":"Scenarios","def":"A normal request, with no fault, whose result later requests are compared against. It is not a chaos primitive.","avoid":"Control request, warm-up"},{"term":"Recovery request","group":"Scenarios","def":"A normal request sent after a fault ends, to see whether the target API recovered.","avoid":""},{"term":"Chaos scenario","group":"Scenarios","def":"A generated, configurable test for one endpoint, using one chaos primitive or a duplicate request, together with the reason it was generated. Its default selection is a suggestion for future runs.","avoid":"Test case, experiment"},{"term":"Invariant","group":"Scenarios","def":"A structured, developer-defined assertion about business correctness, attached to a scenario. Example: \"at most one order per idempotency key\".","avoid":"Rule, check, expectation"},{"term":"Read-back","group":"Scenarios","def":"An optional request, sent after a scenario's requests, that fetches the resulting state so an invariant can check it.","avoid":"Verification request"},{"term":"Test run","group":"Running","def":"One execution of selected scenarios against one environment. It keeps a snapshot of its configuration and its scoring version.","avoid":"Job, test session"},{"term":"Scenario execution","group":"Running","def":"One selected scenario executed within a test run, keeping the scenario configuration used at execution time.","avoid":"Attempt, experiment"},{"term":"Runner","group":"Running","def":"The part of ChaosLab that sends a test run's requests to the target API.","avoid":""},{"term":"Runner-path fault","group":"Running","def":"A fault applied between the runner and the target API. It shows what the runner sees, not how the target handles a failing dependency.","avoid":""},{"term":"Dependency-path fault","group":"Running","def":"A fault applied to the target API's own calls to its dependency, through the dependency simulator.","avoid":""},{"term":"Observation","group":"Running","def":"One raw, recorded fact about a request in a scenario execution: what was sent, what came back, its timing, and what was injected. Observations are evidence and hold no judgment.","avoid":"Log, trace, result"},{"term":"Target failure","group":"Running","def":"The target API behaving badly during a scenario execution. This is a legitimate result.","avoid":""},{"term":"Runner failure","group":"Running","def":"An error inside ChaosLab while executing a scenario. It is never counted against the target API.","avoid":"Test failure"},{"term":"Unreachable target","group":"Running","def":"A target API that could not be reached before a scenario ran. The scenario is skipped with a reason and is not scored.","avoid":""},{"term":"Resilience pattern","group":"Evaluation","def":"A behavior ChaosLab looks for evidence of: Retry, Timeout, Circuit breaker, Fallback, Idempotency, Rate-limit, Authentication failure, Response validation, or Dependency failure. Backoff is evidence judged under Retry, not a pattern of its own. Fallback is the pattern for graceful degradation and is scored in the Graceful Degradation category.","avoid":"Policy, strategy"},{"term":"Resilience finding","group":"Evaluation","def":"An evidence-backed judgment of one endpoint's behavior for one resilience pattern in a test run, with an outcome, a severity and a scoring category. A scenario execution can produce several.","avoid":"Result, issue, bug"},{"term":"Outcome","group":"Evaluation","def":"The verdict of a finding: Pass, Degraded, Fail, Inconclusive, or Not applicable. A scenario's outcome is that of its worst finding. Runner failures and unreachable targets are not outcomes.","avoid":"Status, Passed, Failed"},{"term":"Inconclusive","group":"Evaluation","def":"The outcome when observable evidence is not enough to judge. ChaosLab never guesses instead.","avoid":"Unknown, error"},{"term":"Severity","group":"Evaluation","def":"How serious a finding is: Info, Low, Medium, High, or Critical. A recommendation carries the severity of its finding.","avoid":"Priority, impact"},{"term":"Recommendation","group":"Evaluation","def":"A deterministic, rule-based suggestion for fixing one Fail or Degraded finding. Each such finding gets exactly one, and every recommendation belongs to a finding. ChaosLab never changes the target's code.","avoid":"Fix, advice"},{"term":"Resilience Score","group":"Scoring","def":"A deterministic, explainable 0\u2013100 score for a completed test run, built from weighted category scores. It is not a certification.","avoid":"Health score, reliability score, grade"},{"term":"Scoring category","group":"Scoring","def":"One of eight weighted groups the Resilience Score is built from: Timeout Handling, Retry Behavior, Graceful Degradation, Rate-Limit Handling, Idempotency, Authentication Failure Handling, Response Validation, and Dependency-Failure Handling.","avoid":""},{"term":"Scored finding","group":"Scoring","def":"A finding whose outcome is Pass, Degraded, or Fail. Inconclusive and Not applicable findings are unscored.","avoid":""},{"term":"Category score","group":"Scoring","def":"The mean of one scoring category's scored findings in a test run.","avoid":""},{"term":"Endpoint score","group":"Scoring","def":"The Resilience Score worked out from one endpoint's findings only, using the same scoring categories.","avoid":"Endpoint grade, pattern score"},{"term":"Evidence coverage","group":"Scoring","def":"The share of a run's findings, excluding Not applicable, that are scored. It shows how much evidence a score rests on.","avoid":""},{"term":"Scoring version","group":"Scoring","def":"The locked set of category weights and outcome points a test run is scored with.","avoid":""},{"term":"Report","group":"Output","def":"An exported PDF of one test run's results, with sensitive values redacted.","avoid":"Export, summary"}]</script>
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Prose strings below use `code` spans; escape first, then mark them up.
+const md = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+const SCHEMA = JSON.parse($('#schemaData').textContent);
+const GLOSSARY = JSON.parse($('#glossaryData').textContent);
+const BY = Object.fromEntries(SCHEMA.map(e => [e.entity, e]));
+
+/* ---------- Theme ---------- */
+{
+  const root = document.documentElement, btn = $('#theme');
+  let mode = 'auto';
+  try { mode = localStorage.getItem('reference-theme') || 'auto'; } catch (e) {}
+  const apply = () => {
+    if (mode === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', mode);
+    btn.textContent = 'Theme: ' + mode;
+  };
+  apply();
+  btn.addEventListener('click', () => {
+    mode = { auto: 'light', light: 'dark', dark: 'auto' }[mode];
+    try { localStorage.setItem('reference-theme', mode); } catch (e) {}
+    apply();
+  });
+}
+
+/* ---------- Table metadata (prose) ---------- */
+const GROUPS = {
+  access: 'Access', catalog: 'Spec catalog', config: 'Target configuration', run: 'Run history', identity: 'ASP.NET Identity'
+};
+const META = {
+  User: { g: 'access', d: 'Accounts. ASP.NET Identity columns plus names, `DisplayName`, `MustChangePassword` (an account a SuperAdmin created must change its password before anything but `me`, `change-password` and `logout`) and soft-delete fields (`IsDeleted` is indexed). `NormalizedEmail` is made unique so login by email is unambiguous.' },
+  Project: { g: 'access', d: 'A workspace for testing one API: its spec, environments, scenarios and runs. The creator becomes Owner. `ArchivedAt` archives rather than deletes, since every child relation restricts deletion.' },
+  ProjectMember: { g: 'access', d: 'A user\'s Owner/Editor/Viewer access to one project. The key is (ProjectId, UserId), so there is exactly one row per pair: removing sets `RemovedAt`/`RemovedById`, and re-adding calls `Reactivate`, which keeps the original `JoinedAt`. No global query filter, because membership management must find removed rows.' },
+  ApiSpec: { g: 'catalog', d: 'An imported OpenAPI 3.x document: the original text (`OriginalDocument`) and the parsed form (`ParsedDocument`, jsonb). A filtered unique index allows one `IsActive` spec per project; older versions stay for the runs that used them. `SpecHash` lets an identical re-import change nothing.' },
+  ApiEndpoint: { g: 'catalog', d: 'One HTTP method on one path of a spec; (ApiSpecId, Path, HttpMethod) is unique and is the endpoint\'s real identity. Parameters, body schema, responses and security requirements are kept as jsonb. `Testing` and `TestValues` are user choices that are carried over to the matching endpoint on re-import.' },
+  ChaosScenario: { g: 'catalog', d: 'A generated test for one endpoint: one chaos primitive or a duplicate request, its `Parameters` (e.g. `path`: runner or dependency, `requests` for circuit-breaker evidence), the `Reason` it was generated and its structured `Invariants`. At most one per (EndpointId, ScenarioType). `IsDefaultEnabled` is only a suggestion for future runs.' },
+  ApiEnvironment: { g: 'config', d: 'Where the target API runs: base URL, kind (never production), TLS verification, per-request timeout (1–300 s, check constraint), the optional dependency URL and the simulator token that keys `/api/simulator/{token}`. Records who confirmed they may test the target. Names are unique per project and a filtered unique index allows one default.' },
+  AuthProfile: { g: 'config', d: 'Test credentials for one environment and scheme (Bearer, API key, Basic). Non-secret settings live in `PublicConfig` (jsonb); the secret is AES-GCM ciphertext in `SecretCipherText`, which is `[JsonIgnore]`d and never logged or reported.' },
+  EnvironmentHeader: { g: 'config', d: 'A header sent with scenario requests, optionally limited to some operations (`AppliesTo`, a jsonb list of "METHOD /path"). A secret header keeps only ciphertext and a 4-character `Hint`. Unlike other configuration it cascades with its environment: it is configuration, not run history.' },
+  TestRun: { g: 'run', d: 'One execution of selected scenarios against one environment. `RunConfig` snapshots the options (concurrency 1–5, runner retries 0–3, baselines, target settings). Composite foreign keys make the database guarantee that the spec and environment belong to the run\'s project and the auth profile to its environment. Scores are stored only for Completed runs.' },
+  ScenarioExecution: { g: 'run', d: 'One scenario within a run, numbered by `SequenceNo`. It snapshots `ScenarioType`, `Parameters`, `Invariants` and `TestValues` at creation, so editing or regenerating scenarios never rewrites history. A partial index on `Status = Queued` serves the executor\'s sweep.' },
+  HttpObservation: { g: 'run', d: 'One raw, judgment-free fact about a request: what was sent, the target\'s own status (`UpstreamStatusCode`) next to what the runner received after injection (`ClientStatusCode`), timing, sizes and the outcome type. `Metadata` (jsonb) holds the rest, such as `runnerAttempt`, injected bodies and the capped `dependencyCalls` log.' },
+  ResilienceFinding: { g: 'run', d: 'An evidence-backed judgment of one endpoint for one resilience pattern: outcome, severity, scoring category, summary and `Evidence` (expected, observed, per-request facts, interpretation, invariant results). A scenario execution can yield several. `Category` is null only on rows from before it was stored; `Scorer.CategoryOf` stands in.' },
+  Recommendation: { g: 'run', d: 'A deterministic, rule-based suggestion: exactly one per Fail or Degraded finding, with that finding\'s severity. ChaosLab never changes the target\'s code.' },
+  EndpointResult: { g: 'run', d: 'The endpoint score: the run\'s scoring method restricted to one endpoint. `OverallScore` plus the category breakdown in `Evidence` (jsonb). Written only for Completed runs and only for endpoints with a scored finding. The five per-pattern columns and `Grade` date from the initial schema and are not written by the current scorer.' },
+  Report: { g: 'run', d: 'An exported PDF of one run. The bytes are on disk under `Reports:Path`; the row keeps `StorageKey`, `FileName`, `Format` and a `Version` unique per run.' },
+  IdentityRole: { g: 'identity', d: 'Identity roles. `SuperAdmin` is the only system role; its existence marks first-run setup as done.' },
+  IdentityUserRole: { g: 'identity', d: 'User ↔ role links.' },
+  IdentityRoleClaim: { g: 'identity', d: 'Claims attached to roles (unused by ChaosLab code).' },
+  IdentityUserClaim: { g: 'identity', d: 'Claims attached to users (unused by ChaosLab code).' },
+  IdentityUserLogin: { g: 'identity', d: 'External login providers (unused: no external sign-in).' },
+  IdentityUserToken: { g: 'identity', d: 'Identity tokens per user and provider.' }
+};
+SCHEMA.forEach(e => { e.g = META[e.entity]?.g || 'identity'; e.desc = META[e.entity]?.d || ''; });
+
+/* ---------- Derived relations ---------- */
+const EDGES = [];
+SCHEMA.forEach(e => e.fks.forEach(f => EDGES.push({ from: e.entity, to: f.to, cols: f.columns, del: f.onDelete,
+  opt: f.columns.some(c => e.columns.find(x => x.name === c)?.nullable), nav: f.nav, principal: f.principal })));
+const fkCols = e => new Set(e.fks.flatMap(f => f.columns));
+
+/* ---------- Overview ---------- */
+{
+  const domain = SCHEMA.filter(e => e.g !== 'identity');
+  const stats = [
+    [SCHEMA.length, `tables (${domain.length} domain + ${SCHEMA.length - domain.length} Identity)`],
+    [SCHEMA.reduce((n, e) => n + e.columns.length, 0), 'columns'],
+    [EDGES.length, 'foreign keys'],
+    [SCHEMA.reduce((n, e) => n + e.indexes.length, 0), 'indexes'],
+    [SCHEMA.reduce((n, e) => n + e.checks.length, 0), 'check constraints'],
+    ['12', 'migrations'],
+  ];
+  $('#stats').innerHTML = stats.map(([b, s]) => `<div class="card stat"><b>${b}</b><span>${s}</span></div>`).join('');
+
+  const STAGES = [
+    { n: 'Import', s: 'OpenAPI 3.x in', t: ['ApiSpec', 'ApiEndpoint'], f: ['Features/ApiSpecs/ImportSpec.cs'],
+      d: 'Paste, upload or fetch a spec (JSON or YAML, up to 12 MB). It is validated, parsed and stored with its endpoints. Re-importing makes the new version active and carries `Testing` and `TestValues` over to endpoints with the same path and method.' },
+    { n: 'Discover', s: 'Endpoints & values', t: ['ApiEndpoint', 'ApiEnvironment', 'AuthProfile', 'EnvironmentHeader'], f: ['Features/ApiSpecs/SetEndpointTesting.cs', 'Features/ApiSpecs/SaveTestValues.cs', 'Features/Environments/'],
+      d: 'Owners and editors mark endpoints Included, Excluded or Never test, save test values for required parameters and bodies, and configure the target: base URL, kind, authorization confirmation, credentials and headers.' },
+    { n: 'Generate', s: 'Scenarios per endpoint', t: ['ChaosScenario'], f: ['Features/Scenarios/ScenarioGenerator.cs', 'Features/Scenarios/ScenarioRules.cs'],
+      d: 'For each endpoint, decide which of the nine chaos primitives apply (plus Duplicate Request for state-changing methods), with default parameters and the reason. Never padded with scenarios that do not apply.' },
+    { n: 'Execute', s: 'Runner + injector', t: ['TestRun', 'ScenarioExecution'], f: ['Features/TestRuns/CreateRun.cs', 'Features/TestRuns/RunExecutor.cs', 'Features/TestRuns/FaultInjector.cs', 'Features/TestRuns/DependencySimulator.cs'],
+      d: 'A run snapshots its configuration and each scenario. `RunExecutor` sends baselines, faulted and recovery requests directly, through the in-process `FaultInjector`, or arms the `DependencySimulator` in the target\'s outbound path.' },
+    { n: 'Observe', s: 'Raw evidence', t: ['HttpObservation'], f: ['Features/TestRuns/RunExecutor.cs', 'Features/TestRuns/GetObservation.cs'],
+      d: 'Every request is recorded as it happened, with no judgment: timing, the target\'s status and the injected one, sizes, errors, and the dependency call log.' },
+    { n: 'Evaluate', s: 'Findings & score', t: ['ResilienceFinding', 'Recommendation', 'EndpointResult', 'TestRun'], f: ['Features/TestRuns/Evaluator.cs', 'Features/TestRuns/Recommender.cs', 'Features/TestRuns/Scorer.cs'],
+      d: 'Rules with the thresholds in PROJECT.md 12.3, plus developer invariants, turn observations into findings. One recommendation per Fail/Degraded finding. Completed runs get a score, coverage and category breakdown.' },
+    { n: 'Report', s: 'PDF export', t: ['Report'], f: ['Features/Reports/GenerateReport.cs', 'Features/Reports/ReportDocument.cs', 'Features/Reports/ReportStorage.cs'],
+      d: 'QuestPDF renders the run\'s results with sensitive values redacted. The file is stored on disk; the table keeps a reference and a version number.' },
+  ];
+  const pipe = $('#pipe');
+  pipe.innerHTML = STAGES.map((s, i) => `<button type="button" aria-pressed="${i === 0}" data-i="${i}"><b>${i + 1}. ${s.n}</b><span>${s.s}</span></button>`).join('');
+  const show = i => {
+    const s = STAGES[i];
+    $$('button', pipe).forEach(b => b.setAttribute('aria-pressed', b.dataset.i == i));
+    $('#stage').innerHTML = `<h3>${s.n}</h3><p>${md(s.d)}</p>
+      <p class="small"><b>Tables:</b> ${s.t.map(t => `<a class="chip g-${BY[t].g}" href="#t-${t}" data-open="${t}">${BY[t].table}</a>`).join(' ')}</p>
+      <p class="small"><b>Code:</b> ${s.f.map(f => `<code>Backend/${esc(f)}</code>`).join(' ')}</p>`;
+  };
+  pipe.addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(+b.dataset.i); });
+  show(0);
+}
+
+/* ---------- Architecture diagram ---------- */
+{
+  const svg = $('#arch');
+  const zones = [
+    { x: 10, y: 10, w: 210, h: 500, l: 'Clients' },
+    { x: 250, y: 10, w: 520, h: 500, l: 'ChaosLab backend (one process)' },
+    { x: 800, y: 10, w: 250, h: 500, l: 'Outside ChaosLab' },
+  ];
+  const N = {
+    web: { x: 30, y: 60, w: 170, h: 54, t: 'Web app', s: 'SvelteKit SPA, cookie',
+      d: 'The primary client. Served by the backend as static files with an `index.html` fallback, so the HttpOnly session cookie works on one origin. In development Vite proxies `/api` to :5274.' },
+    mobile: { x: 30, y: 150, w: 170, h: 54, t: 'API clients', s: 'Bearer + refresh',
+      d: 'The planned read-only mobile viewer and other API clients use `/api/auth/token` and `/api/auth/refresh` (15-minute access tokens).' },
+    api: { x: 270, y: 60, w: 200, h: 70, t: '/api endpoints', s: 'Vertical slices, TypedResults',
+      d: 'Minimal API groups per feature area, each handler a static `Handle` method. Auth by fallback policy; project access through `ProjectAccess.RoleAsync` (404 for non-members, 403 for viewer writes).' },
+    identity: { x: 270, y: 160, w: 200, h: 54, t: 'Identity', s: 'Cookie, bearer, setup link',
+      d: 'ASP.NET Core Identity with GUID keys. Lockout on failed logins. While no SuperAdmin exists, startup prints a one-hour setup link with the token in the URL fragment; setup takes a transaction-level PostgreSQL lock so only one administrator is ever created.' },
+    exec: { x: 520, y: 60, w: 230, h: 70, t: 'RunExecutor', s: 'Hosted service, polls every 2 s',
+      d: 'Claims the oldest Queued run with a conditional update, runs its scenarios (lanes per endpoint up to the run\'s concurrency; dependency-path scenarios alone at the end), retries runner failures, evaluates, scores, and marks leftovers Skipped. On startup it fails runs a previous process left Running.' },
+    inj: { x: 520, y: 170, w: 230, h: 54, t: 'FaultInjector', s: 'In process, runner\'s path',
+      d: 'Calls the target for real and changes what the runner receives (5xx Storm, 429 Throttle, Malformed JSON, Empty Response, Slow Drip) or what the target is sent (Authentication Expiry). No proxy or listening port.' },
+    sim: { x: 520, y: 330, w: 230, h: 70, t: 'DependencySimulator', s: '/api/simulator/{token}/…',
+      d: 'An anonymous backend route the target is configured to call instead of its dependency. Forwards with YARP\'s `IHttpForwarder` until the runner arms a fault (an in-memory write), then cuts, answers, corrupts or empties the calls and logs them. Strips `Cookie`/`Set-Cookie` and serves `Content-Security-Policy: sandbox`.' },
+    eval: { x: 270, y: 250, w: 200, h: 70, t: 'Evaluation', s: 'Evaluator → Recommender → Scorer',
+      d: '`Evaluator` turns a Completed execution\'s observations into findings; `Recommender` attaches one recommendation per Fail/Degraded finding; `Scorer` computes the score for Completed runs only, the single copy of the method.' },
+    reports: { x: 270, y: 350, w: 200, h: 54, t: 'Reports', s: 'QuestPDF → disk',
+      d: 'Renders a run\'s PDF and writes it under `Reports:Path`; the database keeps only the storage key.' },
+    db: { x: 270, y: 440, w: 480, h: 50, t: 'PostgreSQL 17', s: 'EF Core + Npgsql, jsonb payloads',
+      d: 'Every table on this page. Connection from `ConnectionStrings__DefaultConnection`; secrets encrypted with `Credentials__Key` (base64, 32 bytes). Migrations by `make migrate` or `Database:MigrateOnStartup`.' },
+    target: { x: 820, y: 110, w: 210, h: 70, t: 'Target API', s: 'Non-production only',
+      d: 'The running API under test, in a Development, Test, Staging or Production-mirror environment. Production itself is never a supported target, and the user confirms they are authorized to test it.' },
+    dep: { x: 820, y: 330, w: 210, h: 70, t: 'Dependency', s: 'The service the target calls',
+      d: 'At most one HTTP dependency per environment (`DependencyUrl`). Between faults the simulator passes the target\'s calls through to it.' },
+    disk: { x: 820, y: 440, w: 210, h: 50, t: 'Report files', s: 'Reports:Path on disk',
+      d: 'PDF bytes live outside relational rows.' },
+  };
+  const E = [
+    ['web', 'api', 'cookie'], ['mobile', 'api', 'bearer'], ['api', 'identity', ''], ['api', 'db', ''],
+    ['exec', 'db', 'runs, evidence'], ['exec', 'inj', ''], ['inj', 'target', 'faulted'], ['exec', 'target', 'direct'],
+    ['exec', 'sim', 'arms fault'], ['target', 'sim', 'outbound calls'], ['sim', 'dep', 'forwards'], ['exec', 'eval', ''], ['eval', 'db', ''],
+    ['api', 'reports', ''], ['reports', 'disk', 'PDF'],
+  ];
+  const c = (n, side) => ({ l: [n.x, n.y + n.h / 2], r: [n.x + n.w, n.y + n.h / 2], t: [n.x + n.w / 2, n.y], b: [n.x + n.w / 2, n.y + n.h] })[side];
+  const path = (a, b) => {
+    const A = N[a], B = N[b];
+    let p, q;
+    if (B.x >= A.x + A.w) { p = c(A, 'r'); q = c(B, 'l'); }
+    else if (B.x + B.w <= A.x) { p = c(A, 'l'); q = c(B, 'r'); }
+    else if (B.y > A.y) { p = c(A, 'b'); q = c(B, 't'); }
+    else { p = c(A, 't'); q = c(B, 'b'); }
+    const horiz = p[1] === A.y + A.h / 2;
+    const k = horiz ? Math.max(30, Math.abs(q[0] - p[0]) / 2) : Math.max(20, Math.abs(q[1] - p[1]) / 2);
+    const c1 = horiz ? [p[0] + Math.sign(q[0] - p[0]) * k, p[1]] : [p[0], p[1] + Math.sign(q[1] - p[1]) * k];
+    const c2 = horiz ? [q[0] - Math.sign(q[0] - p[0]) * k, q[1]] : [q[0], q[1] - Math.sign(q[1] - p[1]) * k];
+    return { d: `M${p} C${c1} ${c2} ${q}`, mid: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
+  };
+  let h = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--line-strong)"/></marker></defs>`;
+  h += zones.map(z => `<rect class="arch-zone" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12"/><text class="arch-zone-label" x="${z.x + 12}" y="${z.y + 22}">${z.l}</text>`).join('');
+  const paths = E.map(([a, b, l]) => ({ a, b, l, ...path(a, b) }));
+  h += paths.map(p => `<path class="arch-edge" data-a="${p.a}" data-b="${p.b}" d="${p.d}" marker-end="url(#ah)"/>`).join('');
+  h += Object.entries(N).map(([k, n]) => `<g class="arch-node" data-k="${k}" tabindex="0" role="button" aria-label="${esc(n.t)}">
+    <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9"/>
+    <text x="${n.x + 12}" y="${n.y + 24}" font-weight="650">${esc(n.t)}</text>
+    <text class="sub" x="${n.x + 12}" y="${n.y + 42}">${esc(n.s)}</text></g>`).join('');
+  h += paths.filter(p => p.l).map(p => `<text class="arch-edge-label" text-anchor="middle" x="${p.mid[0]}" y="${p.mid[1] - 4}">${p.l}</text>`).join('');
+  svg.innerHTML = h;
+  const pick = k => {
+    $$('.arch-node', svg).forEach(g => g.classList.toggle('hl', g.dataset.k === k));
+    $$('.arch-edge', svg).forEach(p => p.classList.toggle('hl', p.dataset.a === k || p.dataset.b === k));
+    const n = N[k];
+    $('#archInfo').innerHTML = `<h3>${esc(n.t)}</h3><p class="small muted">${esc(n.s)}</p><p>${md(n.d)}</p>`;
+  };
+  svg.addEventListener('click', e => { const g = e.target.closest('.arch-node'); if (g) pick(g.dataset.k); });
+  svg.addEventListener('keydown', e => { const g = e.target.closest('.arch-node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g.dataset.k); } });
+  pick('exec');
+}
+
+/* ---------- API surface ---------- */
+{
+  const R = [
+    ['Auth', 'POST', '/auth/login', 'Login (cookie)', 'anon'], ['Auth', 'POST', '/auth/token', 'Login (bearer)', 'anon'],
+    ['Auth', 'POST', '/auth/refresh', 'RefreshToken', 'anon'], ['Auth', 'POST', '/auth/setup', 'Setup (first-run)', 'anon'],
+    ['Auth', 'GET', '/auth/me', 'CurrentUser', 'pending'], ['Auth', 'POST', '/auth/change-password', 'ChangePassword', 'pending'],
+    ['Auth', 'POST', '/auth/logout', 'Logout', 'pending'],
+    ['Projects', 'GET', '/projects', 'ListProjects'], ['Projects', 'POST', '/projects', 'CreateProject'],
+    ['Projects', 'GET', '/projects/overview', 'GetOverview'], ['Projects', 'GET', '/projects/{id}', 'GetProject'],
+    ['Members', 'GET', '/projects/{id}/members', 'ListMembers'], ['Members', 'GET', '/projects/{id}/members/candidates', 'SearchCandidates'],
+    ['Members', 'POST', '/projects/{id}/members', 'AddMember'], ['Members', 'PATCH', '/projects/{id}/members/{userId}', 'ChangeMemberRole'],
+    ['Members', 'DELETE', '/projects/{id}/members/{userId}', 'RemoveMember'],
+    ['ApiSpecs', 'GET', '/projects/{id}/spec', 'GetSpec'], ['ApiSpecs', 'POST', '/projects/{id}/spec', 'ImportSpec (12 MB limit)'],
+    ['ApiSpecs', 'GET', '/projects/{id}/spec/document', 'GetSpecDocument'], ['ApiSpecs', 'PATCH', '/projects/{id}/spec/endpoints', 'SetEndpointsTesting (bulk)'],
+    ['ApiSpecs', 'PATCH', '/projects/{id}/spec/endpoints/{endpointId}', 'SetEndpointTesting'],
+    ['ApiSpecs', 'PUT', '/projects/{id}/spec/endpoints/{endpointId}/test-values', 'SaveTestValues'],
+    ['Environments', 'GET', '/projects/{id}/environment', 'GetEnvironment'], ['Environments', 'PUT', '/projects/{id}/environment', 'SaveTarget'],
+    ['Environments', 'POST', '/projects/{id}/environment/check', 'CheckConnection'],
+    ['Environments', 'PUT', '/projects/{id}/environment/credentials/{scheme}', 'SaveCredential'],
+    ['Environments', 'DELETE', '/projects/{id}/environment/credentials/{scheme}', 'RemoveCredential'],
+    ['Environments', 'POST', '/projects/{id}/environment/credentials/{scheme}/validate', 'ValidateCredential'],
+    ['Environments', 'POST', '/projects/{id}/environment/headers', 'AddHeader'],
+    ['Environments', 'PATCH', '/projects/{id}/environment/headers/{headerId}', 'UpdateHeader'],
+    ['Environments', 'DELETE', '/projects/{id}/environment/headers/{headerId}', 'UpdateHeader.Remove'],
+    ['Scenarios', 'GET', '/projects/{id}/scenarios', 'GetScenarios'], ['Scenarios', 'POST', '/projects/{id}/scenarios/generate', 'GenerateScenarios'],
+    ['Scenarios', 'PATCH', '/projects/{id}/scenarios/{scenarioId}', 'UpdateScenario'],
+    ['TestRuns', 'GET', '/projects/{id}/runs', 'ListRuns'], ['TestRuns', 'POST', '/projects/{id}/runs', 'CreateRun'],
+    ['TestRuns', 'GET', '/projects/{id}/runs/preflight', 'GetPreflight'], ['TestRuns', 'GET', '/projects/{id}/runs/{runId}', 'GetRun'],
+    ['TestRuns', 'GET', '/projects/{id}/runs/{runId}/scenarios/{executionId}', 'GetScenario'],
+    ['TestRuns', 'GET', '/projects/{id}/runs/{runId}/observations/{observationId}', 'GetObservation'],
+    ['TestRuns', 'POST', '/projects/{id}/runs/{runId}/cancel', 'CancelRun'],
+    ['TestRuns', 'ANY', '/simulator/{token}/{**path}', 'DependencySimulator', 'token'],
+    ['Findings', 'GET', '/projects/{id}/findings', 'ListFindings'],
+    ['Reports', 'GET', '/projects/{id}/runs/{runId}/reports', 'ListReports'], ['Reports', 'POST', '/projects/{id}/runs/{runId}/reports', 'GenerateReport'],
+    ['Reports', 'GET', '/projects/{id}/runs/{runId}/reports/{reportId}/file', 'GetReportFile'],
+    ['Reports', 'DELETE', '/projects/{id}/runs/{runId}/reports/{reportId}', 'DeleteReport'],
+    ['Users', 'POST', '/users', 'CreateUser', 'super'],
+  ];
+  const ACC = { anon: 'Anonymous', pending: 'Signed in, password change may be pending', token: 'Anonymous; the 64-char token is the key', super: 'SuperAdmin policy' };
+  const areas = [...new Set(R.map(r => r[0]))];
+  const on = new Set(areas);
+  $('#apiAreas').innerHTML = areas.map(a => `<button class="chip" type="button" aria-pressed="true" data-a="${a}">${a}</button>`).join('');
+  const draw = () => {
+    const q = $('#apiQ').value.trim().toLowerCase();
+    const rows = R.filter(r => on.has(r[0]) && (!q || r.join(' ').toLowerCase().includes(q)));
+    $('#apiTable tbody').innerHTML = rows.map(r => `<tr><td><span class="method m-${r[1]}">${r[1]}</span></td><td class="mono small">/api${esc(r[2])}</td>
+      <td class="small"><code>${esc(r[0])}/${esc(r[3])}</code></td><td class="small muted">${esc(ACC[r[4]] || (r[2].startsWith('/projects/{id}') ? 'Project member' : 'Signed in'))}</td></tr>`).join('')
+      || `<tr><td colspan="4" class="empty">No routes match.</td></tr>`;
+  };
+  $('#apiAreas').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    on.has(b.dataset.a) ? on.delete(b.dataset.a) : on.add(b.dataset.a); b.setAttribute('aria-pressed', on.has(b.dataset.a)); draw(); });
+  $('#apiQ').addEventListener('input', draw);
+  draw();
+}
+
+/* ---------- ERD ---------- */
+const erd = (() => {
+  const COLS = [
+    ['IdentityRole', 'IdentityUserRole', 'IdentityRoleClaim', 'IdentityUserClaim', 'IdentityUserLogin', 'IdentityUserToken'],
+    ['User', 'Project', 'ProjectMember'],
+    ['ApiSpec', 'ApiEndpoint', 'ChaosScenario'],
+    ['ApiEnvironment', 'AuthProfile', 'EnvironmentHeader'],
+    ['TestRun', 'ScenarioExecution', 'HttpObservation'],
+    ['ResilienceFinding', 'Recommendation', 'EndpointResult', 'Report'],
+  ];
+  const W = 228, GAP_X = 96, GAP_Y = 34, HEAD = 40, ROW = 17, PAD = 24;
+  const svg = $('#erdSvg');
+  const groupsOn = new Set(['access', 'catalog', 'config', 'run']);
+  let zoom = 1, sel = null, pos = {}, vb = [0, 0];
+
+  const keyRows = e => {
+    const fk = fkCols(e), ak = new Set((e.alternateKeys || []).flat());
+    return e.columns.filter(c => e.pk.includes(c.name) || fk.has(c.name)).map(c => ({
+      name: c.name, k: [e.pk.includes(c.name) && 'PK', fk.has(c.name) && 'FK', ak.has(c.name) && !e.pk.includes(c.name) && 'AK'].filter(Boolean)
+    }));
+  };
+  const layout = () => {
+    pos = {};
+    let x = PAD, maxY = 0;
+    COLS.forEach(col => {
+      const vis = col.filter(n => groupsOn.has(BY[n].g));
+      if (!vis.length) return;
+      let y = PAD;
+      vis.forEach(n => {
+        const rows = keyRows(BY[n]);
+        const h = HEAD + rows.length * ROW + 22;
+        pos[n] = { x, y, w: W, h, rows };
+        y += h + GAP_Y;
+      });
+      maxY = Math.max(maxY, y);
+      x += W + GAP_X;
+    });
+    vb = [x - GAP_X + PAD, maxY - GAP_Y + PAD];
+  };
+  const rowY = (n, col) => { const p = pos[n]; const i = p.rows.findIndex(r => r.name === col); return p.y + HEAD + (i < 0 ? -HEAD / 2 : i * ROW + ROW / 2 + 4); };
+  const edgePath = ed => {
+    const A = pos[ed.from], B = pos[ed.to];
+    const y1 = rowY(ed.from, ed.cols[0]), y2 = B.y + HEAD / 2;
+    let x1, x2, c1, c2;
+    if (B.x > A.x) { x1 = A.x + A.w; x2 = B.x; }
+    else if (B.x < A.x) { x1 = A.x; x2 = B.x + B.w; }
+    else { // same column: loop out on the left
+      x1 = A.x; x2 = B.x; const k = 46 + Math.abs(y2 - y1) * 0.08;
+      return `M${x1},${y1} C${x1 - k},${y1} ${x2 - k},${y2} ${x2},${y2}`;
+    }
+    const k = Math.max(40, Math.abs(x2 - x1) * 0.45), s = Math.sign(x2 - x1);
+    c1 = `${x1 + s * k},${y1}`; c2 = `${x2 - s * k},${y2}`;
+    return `M${x1},${y1} C${c1} ${c2} ${x2},${y2}`;
+  };
+  const draw = () => {
+    layout();
+    const edges = EDGES.filter(ed => pos[ed.from] && pos[ed.to]);
+    const marker = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+    let h = `<defs>${marker('mC', 'var(--bad)')}${marker('mR', 'var(--accent)')}${marker('mN', 'var(--inf)')}</defs><g id="eL">`;
+    h += edges.map((ed, i) => `<path class="erd-edge ${ed.del}${ed.opt ? ' opt' : ''}" data-i="${EDGES.indexOf(ed)}" data-from="${ed.from}" data-to="${ed.to}" d="${edgePath(ed)}" marker-end="url(#m${ed.del[0]})"><title>${ed.from}.${ed.cols.join(', ')} → ${ed.to} (${ed.del})</title></path>`).join('');
+    h += `</g><g id="bL">`;
+    h += Object.entries(pos).map(([n, p]) => {
+      const e = BY[n];
+      return `<g class="erd-box g-${e.g}" data-n="${n}" tabindex="0" role="button" aria-label="${n} table">
+        <rect class="body" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8"/>
+        <rect class="head" x="${p.x + 1}" y="${p.y + 1}" width="${p.w - 2}" height="${HEAD - 2}" rx="7"/>
+        <text class="name" x="${p.x + 10}" y="${p.y + 18}">${n}</text>
+        <text class="tbl" x="${p.x + 10}" y="${p.y + 32}">${e.table} · ${e.columns.length} columns</text>
+        ${p.rows.map((r, i) => `<text x="${p.x + 10}" y="${p.y + HEAD + i * ROW + 14}"><tspan class="k" fill="${r.k.includes('PK') ? 'var(--warn)' : 'var(--sky)'}">${r.k.join(' ')}</tspan> ${r.name}</text>`).join('')}
+        <text class="tbl" x="${p.x + 10}" y="${p.y + p.h - 8}">${e.columns.length - p.rows.length ? '+ ' + (e.columns.length - p.rows.length) + ' more' : ''}</text></g>`;
+    }).join('');
+    h += `</g><g id="hL"></g>`;
+    svg.innerHTML = h;
+    svg.setAttribute('viewBox', `0 0 ${vb[0]} ${vb[1]}`);
+    applyZoom();
+    if (sel && pos[sel]) select(sel, false); else { sel = null; panelEmpty(); }
+  };
+  const applyZoom = () => { svg.setAttribute('width', Math.round(vb[0] * zoom)); svg.setAttribute('height', Math.round(vb[1] * zoom)); };
+  const fit = () => { zoom = Math.min(1.4, Math.max(.35, ($('#erdBox').clientWidth - 4) / vb[0])); applyZoom(); };
+  const panelEmpty = () => { $('#erdPanel').innerHTML = `<h3>Select a table</h3><p class="small muted">Click or press Enter on a box to see its columns and every relation in and out. The rest of the diagram fades.</p>`; };
+  const relLine = (ed, out) => `<li><span class="d-${ed.del}">●</span> ${out
+      ? `<code>${ed.cols.join(', ')}</code> → <a href="#" data-sel="${ed.to}">${ed.to}</a>${ed.principal ? ` <span class="tag t-ak">(${ed.principal.join(', ')})</span>` : ''}`
+      : `<a href="#" data-sel="${ed.from}">${ed.from}</a>.<code>${ed.cols.join(', ')}</code>`} <span class="muted">${ed.del}${ed.opt ? ', optional' : ''}</span></li>`;
+  const select = (n, scroll = true) => {
+    sel = n;
+    const nb = new Set([n]);
+    EDGES.forEach(ed => { if (ed.from === n) nb.add(ed.to); if (ed.to === n) nb.add(ed.from); });
+    $$('.erd-box', svg).forEach(g => { g.classList.toggle('dim', !nb.has(g.dataset.n)); g.classList.toggle('sel', g.dataset.n === n); });
+    const hl = $$('.erd-edge', svg).filter(p => p.dataset.from === n || p.dataset.to === n);
+    $$('.erd-edge', svg).forEach(p => p.classList.toggle('dim', !hl.includes(p)));
+    $('#hL', svg).innerHTML = hl.map(p => { const c = p.cloneNode(true); c.classList.add('hl'); c.classList.remove('dim'); return c.outerHTML; }).join('');
+    const e = BY[n], out = EDGES.filter(ed => ed.from === n), inn = EDGES.filter(ed => ed.to === n);
+    $('#erdPanel').innerHTML = `<h3>${n} <span class="chip g-${e.g}">${GROUPS[e.g]}</span></h3>
+      <p class="small muted mono">${e.table}</p><p class="small">${md(e.desc)}</p>
+      <p class="small"><b>References</b></p><ul>${out.map(ed => relLine(ed, true)).join('') || '<li class="muted">none</li>'}</ul>
+      <p class="small"><b>Referenced by</b></p><ul>${inn.map(ed => relLine(ed, false)).join('') || '<li class="muted">none</li>'}</ul>
+      <p class="small"><b>Columns</b></p><ul>${e.columns.map(c => `<li><code>${c.name}</code> <span class="muted small">${esc(c.type)}${c.nullable ? ' · null' : ''}</span></li>`).join('')}</ul>
+      <p><a class="btn" href="#t-${n}" data-open="${n}">Open in the data dictionary</a> <button class="btn" type="button" id="erdClear">Clear</button></p>`;
+    if (scroll) { const p = pos[n], box = $('#erdBox'); box.scrollTo({ left: p.x * zoom - 40, top: p.y * zoom - 40, behavior: 'smooth' }); }
+  };
+  const clear = () => {
+    sel = null; $$('.erd-box, .erd-edge', svg).forEach(g => g.classList.remove('dim', 'sel')); $('#hL', svg).innerHTML = ''; panelEmpty();
+  };
+  svg.addEventListener('click', e => { const g = e.target.closest('.erd-box'); g ? select(g.dataset.n, false) : clear(); });
+  svg.addEventListener('keydown', e => { const g = e.target.closest('.erd-box'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(g.dataset.n, false); } });
+  $('#erdPanel').addEventListener('click', e => {
+    const a = e.target.closest('[data-sel]'); if (a) { e.preventDefault(); select(a.dataset.sel); }
+    if (e.target.id === 'erdClear') clear();
+  });
+  $('#erdGroups').innerHTML = Object.entries(GROUPS).map(([k, v]) =>
+    `<button class="chip g-${k}" type="button" aria-pressed="${groupsOn.has(k)}" data-g="${k}">${v}</button>`).join('');
+  $('#erdGroups').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    groupsOn.has(b.dataset.g) ? groupsOn.delete(b.dataset.g) : groupsOn.add(b.dataset.g);
+    if (!groupsOn.size) groupsOn.add(b.dataset.g);
+    b.setAttribute('aria-pressed', groupsOn.has(b.dataset.g)); draw(); fit();
+  });
+  $('#zoomIn').onclick = () => { zoom = Math.min(2, zoom * 1.2); applyZoom(); };
+  $('#zoomOut').onclick = () => { zoom = Math.max(.3, zoom / 1.2); applyZoom(); };
+  $('#zoomFit').onclick = fit;
+  draw(); fit(); panelEmpty();
+  return { select };
+})();
+
+/* ---------- Enums ---------- */
+const ENUMS = [
+  ['ApiSpecFormat', ['Json', 'Yaml'], 'Detected on import.'],
+  ['ApiSpecSourceType', ['Paste', 'FileUpload', 'Url'], 'How the spec arrived.'],
+  ['AuthType', ['None', 'Bearer', 'ApiKey', 'Basic'], 'Target API credential schemes.'],
+  ['EndpointTesting', ['Included', 'Excluded', 'NeverTest'], 'Excluded is skipped in every run; NeverTest marks an unsafe operation and hides it from run setup entirely.'],
+  ['EnvironmentKind', ['Development', 'Test', 'Staging', 'ProductionMirror'], 'Production itself is never a supported target; ProductionMirror is an isolated production-like copy.'],
+  ['ProjectRole', ['Owner', 'Editor', 'Viewer'], 'Viewers read; changes from a Viewer get 403.'],
+  ['ScenarioType', ['Baseline', 'Latency', 'ServerErrorStorm', 'Throttle429', 'TimeoutDrop', 'MalformedJson', 'EmptyResponse', 'SlowDrip', 'AuthExpiry', 'DnsFailure', 'DuplicateRequest'],
+    'Baseline (0) is not a fault. Values 1–9 are the nine chaos primitives; DuplicateRequest (10) is a behavioral scenario, not a tenth primitive.'],
+  ['ScenarioExecutionStatus', ['Queued', 'Running', 'Completed', 'Failed', 'Skipped'], '`Queued` = 0 is baked into the partial index `IX_ScenarioExecutions_TestRunId_Queued`.'],
+  ['ScenarioOutcome', ['Passed', 'Failed', 'Inconclusive', 'Degraded', 'NotApplicable'], 'A scenario\'s outcome is its worst finding. Note the order differs from ResilienceFindingOutcome: Degraded is 3 here and 4 there.'],
+  ['ResilienceFindingOutcome', ['Passed', 'Failed', 'Inconclusive', 'NotApplicable', 'Degraded'], 'Degraded was appended last so stored values did not change. Pass = 100, Degraded = 50, Fail = 0; the rest are unscored.'],
+  ['ResiliencePattern', ['Retry', 'Timeout', 'CircuitBreaker', 'Fallback', 'Idempotency', 'RateLimit', 'AuthenticationFailure', 'ResponseValidation', 'DependencyFailure'],
+    'What a finding looks for evidence of. CircuitBreaker and Fallback are evidence signals scored inside other categories, not categories themselves.'],
+  ['ScoringCategory', ['Timeout', 'Retry', 'GracefulDegradation', 'RateLimit', 'Idempotency', 'AuthenticationFailure', 'ResponseValidation', 'DependencyFailure'],
+    'The eight weighted categories. An integer on ResilienceFinding, a string inside the jsonb of TestRun.CategoryScores and EndpointResult.Evidence.'],
+  ['RecommendationSeverity', ['Info', 'Low', 'Medium', 'High', 'Critical'], 'Severity of findings and recommendations. The only Fail above High is Authentication Expiry answered with a 2xx, which is Critical.'],
+  ['ObservationOutcomeType', ['Forwarded', 'SyntheticResponse', 'ModifiedResponse', 'Dropped', 'Timeout', 'ConnectionError', 'ProxyError'],
+    'What happened to one request. PROJECT.md 20.2 plans to rename ProxyError to runner/injector wording.'],
+  ['TestRunStatus', ['Queued', 'Running', 'Completed', 'PartiallyCompleted', 'Failed', 'Cancelled'], 'Only Completed runs are scored.'],
+];
+{
+  const used = name => SCHEMA.flatMap(e => e.columns.filter(c => (c.cs || '').replace('?', '') === name).map(c => `${e.entity}.${c.name}`));
+  $('#enumList').innerHTML = ENUMS.map(([n, vals, note]) => {
+    const u = used(n);
+    return `<div class="card enum" id="e-${n}"><h3>${n}</h3><ol>${vals.map((v, i) => `<li><b>${i}</b>${v}</li>`).join('')}</ol>
+      <p class="small">${md(note)}</p>${u.length ? `<p class="small muted">Used by ${u.map(x => `<a href="#t-${x.split('.')[0]}" data-open="${x.split('.')[0]}"><code>${x}</code></a>`).join(', ')}</p>` : ''}</div>`;
+  }).join('');
+}
+const ENUM_NAMES = new Set(ENUMS.map(e => e[0]));
+
+/* ---------- Data dictionary ---------- */
+{
+  const ORDER = ['User', 'Project', 'ProjectMember', 'ApiSpec', 'ApiEndpoint', 'ChaosScenario', 'ApiEnvironment', 'AuthProfile', 'EnvironmentHeader',
+    'TestRun', 'ScenarioExecution', 'HttpObservation', 'ResilienceFinding', 'Recommendation', 'EndpointResult', 'Report',
+    'IdentityRole', 'IdentityUserRole', 'IdentityRoleClaim', 'IdentityUserClaim', 'IdentityUserLogin', 'IdentityUserToken'];
+  const on = new Set(Object.keys(GROUPS));
+  $('#tblGroups').innerHTML = Object.entries(GROUPS).map(([k, v]) => `<button class="chip g-${k}" type="button" aria-pressed="true" data-g="${k}">${v}</button>`).join('');
+  const hi = (s, q) => { const t = esc(s); if (!q) return t; const i = t.toLowerCase().indexOf(esc(q).toLowerCase()); return i < 0 ? t : t.slice(0, i) + '<mark>' + t.slice(i, i + esc(q).length) + '</mark>' + t.slice(i + esc(q).length); };
+  const typeCell = c => {
+    const cs = (c.cs || '').replace('?', '');
+    return esc(c.type) + (ENUM_NAMES.has(cs) ? ` <a href="#e-${cs}" class="small">${cs}</a>` : '');
+  };
+  const card = (e, q) => {
+    const fk = fkCols(e), ak = new Set((e.alternateKeys || []).flat()), uniqueCols = new Set(e.indexes.filter(i => i.unique && i.columns.length === 1 && !i.filter).map(i => i.columns[0]));
+    let sec = null;
+    const rows = e.columns.map(c => {
+      let pre = '';
+      if (c.section !== sec) { sec = c.section; pre = `<tr class="sec"><td colspan="4">${esc(sec || '')}</td></tr>`; }
+      const tags = [e.pk.includes(c.name) && '<span class="tag t-pk">PK</span>', fk.has(c.name) && '<span class="tag t-fk">FK</span>',
+        ak.has(c.name) && !e.pk.includes(c.name) && '<span class="tag t-ak">AK</span>', uniqueCols.has(c.name) && '<span class="tag">UNIQUE</span>',
+        c.concurrency && '<span class="tag">CONCURRENCY</span>'].filter(Boolean).join(' ');
+      return pre + `<tr><td class="c-name">${hi(c.name, q)}</td><td class="c-type">${typeCell(c)}</td><td>${c.nullable ? '<span class="muted">null</span>' : '<b>not null</b>'}</td>
+        <td class="small">${tags} ${hi(c.note || '', q)}</td></tr>`;
+    }).join('');
+    const idx = e.indexes.map(i => `<li>${i.unique ? '<b>unique</b> ' : ''}(${i.columns.join(', ')})${i.filter ? ` <span class="muted">where</span> <code>${esc(i.filter)}</code>` : ''}${i.name ? ` <span class="muted small">${esc(i.name)}</span>` : ''}</li>`).join('');
+    const chk = e.checks.map(c => `<li><code>${esc(c.sql)}</code> <span class="muted small">${esc(c.name)}</span></li>`).join('');
+    const fks = e.fks.map(f => `<li><code>${f.columns.join(', ')}</code> → <a href="#t-${f.to}" data-open="${f.to}">${BY[f.to].table}</a>${f.principal ? `(${f.principal.join(', ')})` : ''} <b class="d-${f.onDelete}">${f.onDelete}</b></li>`).join('');
+    const refBy = EDGES.filter(ed => ed.to === e.entity).map(ed => `<li><a href="#t-${ed.from}" data-open="${ed.from}">${BY[ed.from].table}</a>.<code>${ed.cols.join(', ')}</code> <b class="d-${ed.del}">${ed.del}</b></li>`).join('');
+    return `<details class="tbl g-${e.g}" id="t-${e.entity}" ${q ? 'open' : ''}><summary><h3>${hi(e.table, q)}</h3><span class="muted small">${e.entity}</span>
+      <span class="chip g-${e.g}">${GROUPS[e.g]}</span><span class="muted small">${e.columns.length} columns</span>
+      <button class="btn" type="button" data-erd="${e.entity}" style="margin-left:auto;padding:2px 10px">Show in ERD</button></summary>
+      <div class="inner"><p>${md(e.desc)}</p>
+      <div class="scroll"><table><thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Keys &amp; notes</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="facts">
+        <div class="card"><h4>Primary key</h4><ul><li>(${e.pk.join(', ')})</li>${(e.alternateKeys || []).map(a => `<li>Alternate key (${a.join(', ')}) <span class="muted small">target of a composite FK</span></li>`).join('')}</ul></div>
+        ${fks ? `<div class="card"><h4>Foreign keys</h4><ul>${fks}</ul></div>` : ''}
+        ${refBy ? `<div class="card"><h4>Referenced by</h4><ul>${refBy}</ul></div>` : ''}
+        ${idx ? `<div class="card"><h4>Indexes</h4><ul>${idx}</ul></div>` : ''}
+        ${chk ? `<div class="card"><h4>Check constraints</h4><ul>${chk}</ul></div>` : ''}
+      </div></div></details>`;
+  };
+  const draw = () => {
+    const q = $('#tblQ').value.trim();
+    const ql = q.toLowerCase();
+    const list = ORDER.map(n => BY[n]).filter(e => on.has(e.g)).filter(e => !ql ||
+      [e.table, e.entity, e.desc, ...e.columns.flatMap(c => [c.name, c.note, c.type])].join(' ').toLowerCase().includes(ql));
+    $('#tblList').innerHTML = list.map(e => card(e, q)).join('') || '<div class="card empty">No table or column matches.</div>';
+  };
+  $('#tblQ').addEventListener('input', draw);
+  $('#tblGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    on.has(b.dataset.g) ? on.delete(b.dataset.g) : on.add(b.dataset.g); b.setAttribute('aria-pressed', on.has(b.dataset.g)); draw(); });
+  $('#expandAll').onclick = () => $$('#tblList details').forEach(d => d.open = true);
+  $('#collapseAll').onclick = () => $$('#tblList details').forEach(d => d.open = false);
+  $('#tblList').addEventListener('click', e => {
+    const b = e.target.closest('[data-erd]'); if (!b) return;
+    e.preventDefault(); location.hash = 'erd'; erd.select(b.dataset.erd);
+  });
+  draw();
+}
+// Any link to a table opens its card (clearing filters that would hide it).
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-open]'); if (!a) return;
+  const n = a.dataset.open;
+  if (!$('#t-' + n)) { $('#tblQ').value = ''; $$('#tblGroups button').forEach(b => { if (b.getAttribute('aria-pressed') === 'false') b.click(); }); }
+  const d = $('#t-' + n); if (d) { d.open = true; }
+});
+
+/* ---------- Scoring calculator (mirrors Backend/Features/TestRuns/Scorer.cs) ---------- */
+{
+  const CATS = [['Timeout', 'Timeout Handling', 20], ['Retry', 'Retry Behavior', 15], ['GracefulDegradation', 'Graceful Degradation', 15],
+    ['RateLimit', 'Rate-Limit Handling', 10], ['Idempotency', 'Idempotency', 10], ['AuthenticationFailure', 'Authentication Failure Handling', 10],
+    ['ResponseValidation', 'Response Validation', 10], ['DependencyFailure', 'Dependency-Failure Handling', 10]];
+  const EXAMPLE = [[3, 1, 0, 1], [1, 1, 1, 0], [0, 1, 0, 0], [0, 0, 0, 2], [2, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 1], [1, 1, 0, 1]];
+  const round = v => Math.sign(v) * Math.round(Math.abs(v) * 100) / 100; // AwayFromZero, 2 places
+  const tb = $('#calc tbody');
+  const fill = data => {
+    tb.innerHTML = CATS.map(([k, label, w], i) => `<tr data-i="${i}"><td>${label}<div class="muted small mono">${k}</div></td><td>${w}%</td>
+      ${data[i].map((v, j) => `<td><input type="number" min="0" max="99" value="${v}" aria-label="${label} ${['Pass', 'Degraded', 'Fail', 'Inconclusive'][j]}"></td>`).join('')}
+      <td class="cs"></td><td class="ew"></td></tr>`).join('');
+    calc();
+  };
+  const calc = () => {
+    const rows = $$('tr', tb).map((tr, i) => { const [p, d, f, inc] = $$('input', tr).map(x => Math.max(0, +x.value || 0));
+      const n = p + d + f; return { w: CATS[i][2], mean: n ? (p * 100 + d * 50) / n : null, scored: n, inc }; });
+    const wsum = rows.filter(r => r.mean !== null).reduce((s, r) => s + r.w, 0);
+    const overall = wsum ? round(rows.filter(r => r.mean !== null).reduce((s, r) => s + r.mean * r.w, 0) / wsum) : null;
+    const scored = rows.reduce((s, r) => s + r.scored, 0), counted = scored + rows.reduce((s, r) => s + r.inc, 0);
+    $$('tr', tb).forEach((tr, i) => { const r = rows[i];
+      $('.cs', tr).innerHTML = r.mean === null ? '<span class="muted">omitted</span>' : `${round(r.mean).toFixed(2)} <div class="bar"><i style="width:${r.mean}%"></i></div>`;
+      $('.ew', tr).textContent = r.mean === null ? '0%' : (100 * r.w / wsum).toFixed(1) + '%'; });
+    $('#calcScore').textContent = overall === null ? 'not scored' : overall.toFixed(2);
+    $('#calcCov').textContent = counted ? round(100 * scored / counted).toFixed(2) + '%' : '–';
+  };
+  tb.addEventListener('input', calc);
+  $('#calcReset').onclick = () => fill(EXAMPLE);
+  fill(EXAMPLE);
+}
+
+/* ---------- Design decisions ---------- */
+{
+  const D = [
+    ['Data', 'Restrict catalog references, cascade only run-owned data',
+      'Specs, endpoints, scenarios, environments and users are referenced with `Restrict`, so archiving or regenerating them can never delete a past run\'s evidence. Only rows owned by a TestRun (executions, observations, findings, recommendations, endpoint results, reports) cascade from it.',
+      'Deleting a project or a spec needs explicit cleanup; archiving (`Project.ArchivedAt`, `ApiSpec.IsActive`) is the normal path.', 'ApplicationDbContext.OnModelCreating'],
+    ['Data', 'NO ACTION between a run\'s dependents',
+      'Findings and recommendations also point at a ScenarioExecution, and recommendations at a finding. Making those `NoAction` gives one TestRun deletion a single cascade path through every dependent, with no sibling delete conflicts.',
+      'The database does not clean those links on its own; they only go away with the run.', 'ApplicationDbContext: ResilienceFinding, Recommendation'],
+    ['Data', 'Composite foreign keys keep a run inside one project',
+      'TestRun references `(ApiSpecId, ProjectId)` and `(EnvironmentId, ProjectId)` against alternate keys on ApiSpecs and ApiEnvironments, and `(AuthProfileId, EnvironmentId)` on AuthProfiles; a ScenarioExecution references `(ScenarioId, EndpointId)`. The database itself rejects a run that mixes another project\'s spec or environment.',
+      'Extra alternate-key constraints (`AK_*`) and wider FK indexes.', 'ApplicationDbContext: TestRun, ScenarioExecution'],
+    ['Data', 'Snapshots at execution time',
+      'A ScenarioExecution copies the scenario\'s type, parameters, invariants and the endpoint\'s test values; a TestRun stores `RunConfig` and `ScoringVersion`. Editing or regenerating scenarios, or changing test values, never rewrites what a past run did or how it was scored.',
+      'Duplicated jsonb per execution.', 'Domain/Entities/ScenarioExecution.cs, CreateRun.cs'],
+    ['Data', 'Evidence, judgment and advice are separate records',
+      '`HttpObservation` holds raw facts only, `ResilienceFinding` the judgment with its own evidence, `Recommendation` the advice. Every score and recommendation can be traced back to recorded observations (PROJECT.md 28).',
+      'More tables and joins than storing a verdict on the execution.', 'Evaluator.cs, Recommender.cs'],
+    ['Data', 'jsonb for variable-shaped payloads',
+      'Spec documents, endpoint parameters and schemas, scenario parameters and invariants, run config, evidence, observation metadata and category scores have shapes that vary by fault or by spec. They are `jsonb`; large transient execution data does not become normalized rows.',
+      'No database-level schema for those payloads; the code validates them.', 'ApplicationDbContext (HasColumnType("jsonb"))'],
+    ['Scoring', 'Category scores as jsonb, not a child table',
+      'Scorer writes the eight category scores to `TestRun.CategoryScores` and per endpoint to `EndpointResult.Evidence`, serialized from `Scorer.CategoryScore`. PROJECT.md 20.2 had proposed an `EndpointCategoryScores` child table; the jsonb was what shipped.',
+      'The five fixed per-pattern columns and `Grade` on EndpointResults remain from the initial schema and are unused.', 'RunExecutor.cs (scoring block), Scorer.cs'],
+    ['Data', 'Soft-removed membership, one row per user and project',
+      '`ProjectMember` has a composite key and `RemovedAt`/`RemovedById`. Re-adding a user reactivates the same row (`Reactivate`) and keeps `JoinedAt`. No global query filter, because member management must see removed rows.',
+      'Every membership query filters `RemovedAt == null` itself (through `ProjectAccess`).', 'Domain/Entities/ProjectMember.cs, Features/Members'],
+    ['Data', 'Filtered unique indexes enforce "exactly one"',
+      'One active spec per project (`WHERE "IsActive" = TRUE`), one default environment per project (`WHERE "IsDefault" = TRUE`). A partial index on queued executions serves the executor\'s sweep without indexing finished rows.',
+      'PostgreSQL-specific SQL in the model.', 'ApplicationDbContext: ApiSpec, ApiEnvironment, ScenarioExecution'],
+    ['Data', 'Enums are integers and only ever appended',
+      'Values such as `ResilienceFindingOutcome.Degraded` and the later `ResiliencePattern` members were added at the end, with a comment saying why, so existing rows keep their meaning.',
+      'Enum order does not read naturally (e.g. Degraded after NotApplicable).', 'Domain/Enums'],
+    ['Execution', 'Conditional updates instead of read-then-write',
+      'State changes are `ExecuteUpdateAsync` with the expected current status in the WHERE clause (claiming a Queued run, cancelling, finishing). Whoever loses the race updates zero rows instead of overwriting.',
+      'Fewer change-tracked entities; logic reads as SQL-shaped updates.', 'CancelRun.cs, RunExecutor.cs'],
+    ['Execution', 'Direct-first, with an in-process injector',
+      'The runner calls the target itself. Faults in the runner\'s path are applied in process by `FaultInjector`; a listening proxy is only needed where something other than the runner must reach it, which is the dependency simulator.',
+      'Runner-path faults show the runner\'s view only, so they are Fail or Inconclusive, never Pass (PROJECT.md 12.3, decision 1).', 'FaultInjector.cs, PROJECT.md 10.2'],
+    ['Execution', 'The dependency simulator is a backend route keyed by a revocable token',
+      'Nothing new to deploy, and arming a fault is a memory write. The key is a random 64-character `SimulatorToken`, replaced when the dependency URL changes or an owner/editor leaves. Cookies are stripped and answers sandboxed, since the route shares ChaosLab\'s origin.',
+      'One backend instance (the armed fault is in memory), one HTTP dependency per environment, no real refused connection or DNS failure.', 'DependencySimulator.cs, PROJECT.md 10.2'],
+    ['Execution', 'Single-instance runner, recovered on start',
+      'Runs a previous process left Running are marked Failed at startup, and executions it left Running are failed with a reason.',
+      'Marked `shortcut:` in the code: with several instances a restarting one would fail another\'s runs; claim runs with a lease then.', 'RunExecutor.RecoverAsync'],
+    ['Execution', 'Three kinds of failure stay distinct',
+      'A target failure is a result. A runner failure is retried (0–3) and never counted against the target. An unreachable target skips the scenario with a reason and leaves it unscored.',
+      'Runs with runner failures or skips are PartiallyCompleted and get no score.', 'PROJECT.md 10.3, RunExecutor.cs'],
+    ['Scoring', 'Versioned, locked, and computed once on the backend',
+      'Weights and points are locked as scoring version 1.0 and stored on every run. Only Completed runs are scored; the frontend shows stored scores and never computes them, so a trend never mixes methods.',
+      'Changing a weight needs a new scoring version.', 'Scorer.cs, PROJECT.md 14'],
+    ['Scoring', 'Inconclusive instead of a guess',
+      'When evidence is insufficient (no dependency call, a too-small body for Slow Drip, a breaker that never opened), the finding is Inconclusive, excluded from the score, and visible through evidence coverage.',
+      'Thin evidence can leave categories empty; their weight is redistributed.', 'Evaluator.cs, PROJECT.md 11.2, 12.3'],
+    ['Security', 'Secrets encrypted with AES-GCM, bound to their row',
+      '`CredentialProtector` uses `Credentials__Key` (base64, 32 bytes), a 12-byte nonce and 16-byte tag, and the owning row\'s id as associated data, so ciphertext copied to another row will not decrypt. Secret properties are `[JsonIgnore]`; headers show only a 4-character hint.',
+      'Losing or changing the key makes stored credentials unreadable (decrypt returns null).', 'Infrastructure/Security/CredentialProtector.cs'],
+    ['Security', '404 for non-members, 403 for viewers',
+      'Answering 404 when the caller is not an active member means a project\'s existence never leaks; 403 is reserved for members who may see but not change.',
+      'Clients cannot tell "missing" from "no access".', 'Features/Projects/ProjectAccess.cs'],
+    ['Security', 'First-run setup link, no default credentials',
+      'The first SuperAdmin is created through a one-hour link printed at startup, with the token in the URL fragment. A transaction-level lock prevents two administrators; the SuperAdmin role marks setup as done.',
+      'Whoever can read the startup log during setup can claim the instance.', 'Features/Auth/Setup.cs, Infrastructure/Identity/BootstrapSetupToken.cs'],
+    ['Security', 'Logs carry paths only',
+      'One summary line per request with the path but no query string; simulator paths are cut after `/api/simulator/` because the token is the key.',
+      'Less detail for debugging.', 'Program.cs'],
+    ['Security', 'One account per email',
+      'Identity indexes `NormalizedEmail` without uniqueness; ChaosLab makes it unique so login by email is never ambiguous.',
+      '', 'ApplicationDbContext, migration MakeUserEmailUnique'],
+    ['Architecture', 'Modular monolith with vertical slices',
+      'A single developer and a limited period: one process, one project, one database. Each use case is one static class; areas are separate folders, so parts can be extracted later.',
+      'No independent scaling of the runner.', 'Backend/Features, PROJECT.md 19'],
+    ['Architecture', 'Report files outside the database',
+      'PDF bytes are written under `Reports:Path`; the table keeps a storage key and a version.',
+      'Backups must include that directory.', 'Features/Reports/ReportStorage.cs'],
+  ];
+  const areas = [...new Set(D.map(d => d[0]))], on = new Set(areas);
+  $('#decAreas').innerHTML = areas.map(a => `<button class="chip" type="button" aria-pressed="true" data-a="${a}">${a}</button>`).join('');
+  const draw = () => { $('#decList').innerHTML = D.filter(d => on.has(d[0])).map(([a, t, why, cost, where]) =>
+    `<article class="card dec"><span class="tag">${a}</span><h3 style="margin-top:6px">${md(t)}</h3><dl><dt>Why</dt><dd>${md(why)}</dd>
+     ${cost ? `<dt>Given up</dt><dd>${md(cost)}</dd>` : ''}<dt>Where</dt><dd><code>${esc(where)}</code></dd></dl></article>`).join(''); };
+  $('#decAreas').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    on.has(b.dataset.a) ? on.delete(b.dataset.a) : on.add(b.dataset.a); b.setAttribute('aria-pressed', on.has(b.dataset.a)); draw(); });
+  draw();
+}
+
+/* ---------- Migrations ---------- */
+{
+  const M = [
+    ['2026-10-04', 'InitialCreate', 'The whole planned model at once: 7 Identity and 14 domain tables, schema only.'],
+    ['2026-11-08', 'AddEndpointTesting', '`ApiEndpoints.Testing` (Included / Excluded / NeverTest).'],
+    ['2026-11-08', 'AddScenariosAndTargetSettings', 'Free-text `DeveloperInvariant` replaced by structured `Invariants` (jsonb) on scenarios and executions; `ChaosScenarios.Reason` and a unique (EndpointId, ScenarioType); environment `Kind`, `RequestTimeoutSeconds` (1–300) and authorization confirmation; new `EnvironmentHeaders` table.'],
+    ['2026-11-09', 'AddFindingSeverity', '`ResilienceFindings.Severity`.'],
+    ['2026-11-10', 'AddMemberRemovedBy', '`ProjectMembers.RemovedById` → AspNetUsers.'],
+    ['2026-11-14', 'MakeUserEmailUnique', '`EmailIndex` on `NormalizedEmail` recreated as unique.'],
+    ['2026-11-15', 'AddRunScoreBreakdown', '`TestRuns.CategoryScores` (jsonb) and `EvidenceCoverage` with its 0–100 check.'],
+    ['2026-11-15', 'AddEnvironmentDependencyUrl', '`ApiEnvironments.DependencyUrl`.'],
+    ['2026-11-15', 'AddEnvironmentSimulatorToken', '`SimulatorToken` (unique), backfilled with random tokens for environments that already had a dependency URL.'],
+    ['2026-11-16', 'AddFindingCategory', '`ResilienceFindings.Category`; older rows stay null and are mapped by `Scorer.CategoryOf`.'],
+    ['2026-11-24', 'AddEndpointTestValues', '`TestValues` (jsonb) on endpoints and their snapshot on scenario executions.'],
+    ['2026-11-30', 'AddQueuedExecutionIndex', 'Partial index `IX_ScenarioExecutions_TestRunId_Queued` for the executor\'s sweep.'],
+  ];
+  $('#migList').innerHTML = M.map(([d, n, t]) => `<li><time>${d}</time> <b class="mono">${n}</b><div class="small">${md(t)}</div></li>`).join('');
+}
+
+/* ---------- Glossary ---------- */
+{
+  const draw = () => {
+    const q = $('#gloQ').value.trim().toLowerCase();
+    const list = GLOSSARY.filter(g => !q || (g.term + ' ' + g.def + ' ' + g.avoid).toLowerCase().includes(q));
+    $('#gloList').innerHTML = list.map(g => `<div class="card"><span class="tag">${esc(g.group)}</span><h3 style="margin:6px 0 4px">${esc(g.term)}</h3>
+      <p class="small">${md(g.def)}</p>${g.avoid ? `<p class="small muted">Avoid: ${esc(g.avoid)}</p>` : ''}</div>`).join('') || '<div class="card empty">No term matches.</div>';
+  };
+  $('#gloQ').addEventListener('input', draw);
+  draw();
+}
+
+/* ---------- Scroll spy ---------- */
+{
+  const links = $$('nav.side a'), map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const io = new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting) { links.forEach(a => a.classList.remove('on')); map.get(en.target.id)?.classList.add('on'); }
+  }), { rootMargin: '-30% 0px -65% 0px' });
+  $$('section.s').forEach(s => io.observe(s));
+}
+})();
+</script>
+</body>
+</html>
