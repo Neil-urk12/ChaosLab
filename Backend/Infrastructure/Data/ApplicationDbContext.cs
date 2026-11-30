@@ -1,4 +1,5 @@
 using Backend.Domain.Entities;
+using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -180,9 +181,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .HasForeignKey(x => new { x.ScenarioId, x.EndpointId })
                 .HasPrincipalKey(x => new { x.Id, x.EndpointId }).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.TestRunId, x.SequenceNo }).IsUnique();
-            // Serves RunExecutor's per-tick sweep of Queued executions; 0 is ScenarioExecutionStatus.Queued.
+            // Serves RunExecutor's per-tick sweep of Queued executions.
             entity.HasIndex(x => x.TestRunId).HasDatabaseName("IX_ScenarioExecutions_TestRunId_Queued")
-                .HasFilter("\"Status\" = 0");
+                .HasFilter($"\"Status\" = {(int)ScenarioExecutionStatus.Queued}");
             entity.Property(x => x.Parameters).HasColumnType("jsonb");
             entity.Property(x => x.Invariants).HasColumnType("jsonb");
             entity.Property(x => x.TestValues).HasColumnType("jsonb");
