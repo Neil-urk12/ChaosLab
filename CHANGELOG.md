@@ -7,6 +7,11 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- Website: the landing page shows screenshots of a finished run: the Resilience Score with its category breakdown,
+  and a failure timeline with recommendations.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

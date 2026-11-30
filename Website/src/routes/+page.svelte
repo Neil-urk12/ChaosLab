@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import CodeBlock from '$lib/CodeBlock.svelte';
 	import { release, repoUrl, scriptInstall } from '$lib/site';
 
@@ -147,8 +147,42 @@
 <section aria-labelledby="results-title" class="border-t border-line-faint">
 	<div class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
 		<h2 id="results-title" class="text-2xl font-semibold text-strong">What you get</h2>
-		<!-- shortcut: text only until screenshots of a run against a non-production target exist; add them here. -->
-		<div class="mt-8 grid gap-4 lg:grid-cols-3">
+		<p class="mt-2 max-w-2xl text-[14px] text-slate-400">
+			A finished run against a demo shop API on a local staging target.
+		</p>
+		<div class="mt-8 grid items-start gap-4 lg:grid-cols-2">
+			<figure>
+				<a href={asset('/screenshots/results.webp')} class="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+					<img
+						src={asset('/screenshots/results.webp')}
+						alt="Run results: a Resilience Score of 65 out of 100, up 8 on the previous run, with 39% evidence coverage, the outcome counts, the eight categories and their scores, where scored, and the top failed findings."
+						width="2016"
+						height="1970"
+						loading="lazy"
+						class="w-full rounded-lg border border-line"
+					/>
+				</a>
+				<figcaption class="mt-2 text-[12px] text-slate-500">
+					The score, its category breakdown and the worst findings.
+				</figcaption>
+			</figure>
+			<figure>
+				<a href={asset('/screenshots/evidence.webp')} class="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+					<img
+						src={asset('/screenshots/evidence.webp')}
+						alt="The failure timeline of a duplicate request: two attempts both answered 201, then a read-back that found more records than allowed. Below it, recommendations and the score of each endpoint."
+						width="2016"
+						height="1414"
+						loading="lazy"
+						class="w-full rounded-lg border border-line"
+					/>
+				</a>
+				<figcaption class="mt-2 text-[12px] text-slate-500">
+					The requests behind a failed finding, and what to change.
+				</figcaption>
+			</figure>
+		</div>
+		<div class="mt-4 grid gap-4 lg:grid-cols-3">
 			<div class="rounded-lg border border-line bg-panel p-5 lg:row-span-2">
 				<h3 class="text-[14px] font-semibold text-slate-100">An explainable Resilience Score</h3>
 				<p class="mt-1 text-[13px] leading-relaxed text-slate-400">
