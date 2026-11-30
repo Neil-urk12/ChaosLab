@@ -12,7 +12,7 @@ export const docsPages = [
 ] as const;
 
 // The release whose compose.yaml the install commands download. Bump it with each release tag.
-export const release = 'v0.4.0';
+export const release = 'v0.5.0';
 const composeUrl = `https://raw.githubusercontent.com/Neil-urk12/ChaosLab/${release}/compose.yaml`;
 
 // The install script as served at /install.sh (routes/install.sh), pinned to the release above.
