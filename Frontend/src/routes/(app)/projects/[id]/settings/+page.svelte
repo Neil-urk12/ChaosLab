@@ -219,7 +219,7 @@
 				</label>
 
 				<label class="flex gap-3 rounded-md border border-line p-4">
-					<input type="checkbox" bind:checked={authorized} disabled={!canEdit} class="mt-0.5 rounded border-line-strong bg-field text-accent focus:ring-accent" />
+					<input type="checkbox" bind:checked={authorized} disabled={!canEdit} class="mt-0.5 rounded border-line-strong bg-field text-accent checked:bg-current focus:ring-accent" />
 					<span>
 						<span class="block text-[13px]">I own this API or have explicit authorization to test it</span>
 						<span class="mt-1 block text-[11px] text-slate-500">

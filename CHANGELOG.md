@@ -20,6 +20,12 @@ by date.
   them. The server address came from the build-time `EXPO_PUBLIC_API_URL`, and an account
   with a pending password change was sent to the web app. `make dev-mobile` started it.
 
+### Changed
+
+- Ticked checkboxes showed their accent fill again. The field background had hidden it, so
+  a ticked box looked empty in light mode: the target authorization box in settings, and
+  the selection boxes on the new run, run history, and findings pages.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

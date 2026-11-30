@@ -29,7 +29,7 @@
 	const methodClass = (method: string) =>
 		({ GET: 'text-sky-300', POST: 'text-emerald-300', PUT: 'text-amber-300', PATCH: 'text-amber-300', DELETE: 'text-rose-400' })[method] ??
 		'text-slate-400';
-	const checkboxClass = 'size-4 rounded border-line-strong bg-field text-accent focus:ring-accent focus:ring-offset-0';
+	const checkboxClass = 'size-4 rounded border-line-strong bg-field text-accent checked:bg-current focus:ring-accent focus:ring-offset-0';
 
 	// ---- Preflight ----
 	let preflight = $state<RunPreflight | null>(null);

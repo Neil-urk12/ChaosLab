@@ -94,7 +94,7 @@
 
 	const selectClass =
 		'h-10 w-full rounded-md border border-line bg-panel pr-9 text-[13px] text-slate-200 focus:border-accent focus:ring-1 focus:ring-accent';
-	const checkboxClass = 'size-4 rounded border-line-strong bg-field text-accent focus:ring-accent focus:ring-offset-0';
+	const checkboxClass = 'size-4 rounded border-line-strong bg-field text-accent checked:bg-current focus:ring-accent focus:ring-offset-0';
 	const chip = 'inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] whitespace-nowrap';
 </script>
 
