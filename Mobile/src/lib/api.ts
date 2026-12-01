@@ -1,18 +1,37 @@
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useState } from 'react';
 
-import { ApiError, createClient, type Tokens } from './client';
-
-// shortcut: one instance per build, set at build time; add a server field to the login screen if the app is ever
-// distributed to more than one ChaosLab instance.
-export const baseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') ?? '';
+import { ApiError, createClient, normalizeServerUrl, type Tokens } from './client';
 
 // Two keys, not one JSON value: some iOS versions reject keychain values over 2048 bytes.
 const ACCESS = 'chaoslab.accessToken';
 const REFRESH = 'chaoslab.refreshToken';
+const SERVER = 'chaoslab.serverUrl';
 
 const cache = new Map<string, unknown>();
 const signedOutListeners = new Set<() => void>();
+
+let serverUrl = '';
+
+// Only pre-fills the connect screen, so a dev build needs no typing; it is never used until it is saved.
+export const defaultServerUrl = normalizeServerUrl(process.env.EXPO_PUBLIC_API_URL ?? '') ?? '';
+
+// The saved server address, or '' before the first connection.
+export async function loadServerUrl() {
+  serverUrl = (await SecureStore.getItemAsync(SERVER)) ?? '';
+  return serverUrl;
+}
+
+// Takes a normalized address. Switching servers drops the tokens and cached results, so one instance's
+// credentials and data never reach another.
+export async function saveServerUrl(url: string) {
+  if (url !== serverUrl) {
+    cache.clear();
+    await Promise.all([SecureStore.deleteItemAsync(ACCESS), SecureStore.deleteItemAsync(REFRESH)]);
+  }
+  await SecureStore.setItemAsync(SERVER, url);
+  serverUrl = url;
+}
 
 export const onSignedOut = (listener: () => void) => {
   signedOutListeners.add(listener);
@@ -20,7 +39,7 @@ export const onSignedOut = (listener: () => void) => {
 };
 
 export const api = createClient(
-  baseUrl,
+  () => serverUrl,
   {
     async get(): Promise<Tokens | null> {
       const [accessToken, refreshToken] = await Promise.all([SecureStore.getItemAsync(ACCESS), SecureStore.getItemAsync(REFRESH)]);

@@ -11,11 +11,34 @@ export class ApiError extends Error {
   }
 }
 
-export function createClient(baseUrl: string, store: TokenStore, onSignedOut: () => void, fetcher: typeof fetch = fetch) {
+// The server address as typed, trimmed and without trailing slashes; null unless it is an http(s) URL with a host.
+export function normalizeServerUrl(input: string): string | null {
+  const url = input.trim().replace(/\/+$/, '');
+  return /^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/i.test(url) ? url : null;
+}
+
+// Whether a ChaosLab server answers at a normalized address: its /api/auth/me answers 401 without a token. A 5xx comes
+// from a reverse proxy whose backend is down, so it counts as no answer. Times out because a request to a wrong LAN
+// address can hang for a minute.
+export async function probeServer(baseUrl: string, fetcher: typeof fetch = fetch, timeoutMs = 10_000) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    const res = await fetcher(baseUrl + '/api/auth/me', { signal: abort.signal });
+    return res.status === 401 ? 'ok' : res.status >= 500 ? 'unreachable' : 'notChaosLab';
+  } catch {
+    return 'unreachable';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// `baseUrl` is read on every request, so a server change takes effect without a new client.
+export function createClient(baseUrl: () => string, store: TokenStore, onSignedOut: () => void, fetcher: typeof fetch = fetch) {
   let refreshing: Promise<Tokens | null> | null = null;
 
   const send = (path: string, method: string, token?: string, body?: unknown) =>
-    fetcher(baseUrl + path, {
+    fetcher(baseUrl() + path, {
       method,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

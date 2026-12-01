@@ -90,7 +90,8 @@ export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
 }
 
-export function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+// `plain` is a borderless text button for secondary actions.
+export function Button({ label, onPress, disabled, plain }: { label: string; onPress: () => void; disabled?: boolean; plain?: boolean }) {
   const theme = useTheme();
   return (
     <Pressable
@@ -98,8 +99,8 @@ export function Button({ label, onPress, disabled }: { label: string; onPress: (
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: theme.accent }, (pressed || disabled) && { opacity: 0.6 }]}>
-      <Text style={[styles.buttonText, { color: theme.background }]}>{label}</Text>
+      style={({ pressed }) => [styles.button, !plain && { backgroundColor: theme.accent }, (pressed || disabled) && { opacity: 0.6 }]}>
+      <Text style={[styles.buttonText, { color: plain ? theme.accent : theme.background }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -125,13 +126,15 @@ export function Page(props: { loading: boolean; error: string | null; refreshing
 }
 
 // A full-screen message, used before the navigator exists.
-export function Notice({ title, text, action }: { title?: string; text?: string; action?: [string, () => void] }) {
+export function Notice({ title, text, actions = [] }: { title?: string; text?: string; actions?: [string, () => void][] }) {
   const theme = useTheme();
   return (
     <View style={[styles.notice, { backgroundColor: theme.background }]}>
       {title ? <Txt variant="title">{title}</Txt> : <ActivityIndicator color={theme.dim} />}
       {text ? <Txt tone="dim">{text}</Txt> : null}
-      {action ? <Button label={action[0]} onPress={action[1]} /> : null}
+      {actions.map(([label, onPress]) => (
+        <Button key={label} label={label} onPress={onPress} />
+      ))}
     </View>
   );
 }

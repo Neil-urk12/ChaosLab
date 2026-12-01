@@ -1,15 +1,15 @@
-// Run with `pnpm test` (node --test). Covers the refresh-and-retry path of the API client.
+// Run with `pnpm test` (node --test). Covers the refresh-and-retry path of the API client and the server address.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ApiError, createClient, type Tokens } from './client.ts';
+import { ApiError, createClient, normalizeServerUrl, probeServer, type Tokens } from './client.ts';
 
-function setup(handler: (url: string, token: string | null) => Response) {
+function setup(handler: (url: string, token: string | null) => Response, baseUrl = () => 'http://api') {
   let tokens: Tokens | null = { accessToken: 'old', refreshToken: 'r1' };
   const calls: string[] = [];
   let signedOut = 0;
   const client = createClient(
-    'http://api',
+    baseUrl,
     { get: async () => tokens, set: async (next) => void (tokens = next) },
     () => void signedOut++,
     (async (url: string, init: RequestInit) => {
@@ -63,4 +63,45 @@ test('login stores the tokens, and wrong credentials store nothing', async () =>
   const rejected = setup(() => new Response(null, { status: 401 }));
   assert.equal(await rejected.client.login('admin', 'wrong'), false);
   assert.deepEqual(rejected.tokens(), { accessToken: 'old', refreshToken: 'r1' });
+});
+
+test('each request goes to the server address current at that moment', async () => {
+  let server = 'http://one:5274';
+  const urls: string[] = [];
+  const s = setup(
+    (url) => {
+      urls.push(url);
+      return json({});
+    },
+    () => server,
+  );
+
+  await s.client.request('/api/projects');
+  server = 'https://two.example';
+  await s.client.request('/api/projects');
+  await s.client.login('admin', 'secret');
+
+  assert.deepEqual(urls, ['http://one:5274/api/projects', 'https://two.example/api/projects', 'https://two.example/api/auth/token']);
+});
+
+test('a server address is trimmed, loses trailing slashes, and must be http or https', () => {
+  assert.equal(normalizeServerUrl('  http://192.168.1.10:5274/// '), 'http://192.168.1.10:5274');
+  assert.equal(normalizeServerUrl('HTTPS://chaos.example/base/'), 'HTTPS://chaos.example/base');
+  for (const bad of ['', '   ', '192.168.1.10:5274', 'ftp://host', 'http://', 'http:///path', 'http://two words', 'http://host?x=1'])
+    assert.equal(normalizeServerUrl(bad), null, bad);
+});
+
+test('probing a server tells ChaosLab, another server, and no answer apart', async () => {
+  const answering = (status: number) => (async () => new Response(null, { status })) as unknown as typeof fetch;
+  assert.equal(await probeServer('http://api', answering(401)), 'ok');
+  assert.equal(await probeServer('http://api', answering(200)), 'notChaosLab');
+  assert.equal(await probeServer('http://api', answering(404)), 'notChaosLab');
+  // A reverse proxy whose ChaosLab backend is down: the address is right, the server is not running.
+  assert.equal(await probeServer('http://api', answering(502)), 'unreachable');
+  assert.equal(await probeServer('http://api', (async () => Promise.reject(new TypeError('Network request failed'))) as typeof fetch), 'unreachable');
+
+  // A wrong LAN address can leave the request hanging; the probe gives up instead of waiting.
+  const hanging = ((_: string, init: RequestInit) =>
+    new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
+  assert.equal(await probeServer('http://api', hanging, 10), 'unreachable');
 });

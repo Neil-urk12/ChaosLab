@@ -15,7 +15,7 @@ export default function Run() {
   const router = useRouter();
   const { id, runId } = useLocalSearchParams<{ id: string; runId: string }>();
   const { run, findings = [], scenarios, page } = useRun(id, runId);
-  const here = `/projects/${id}/runs/${runId}`;
+  const here = `/projects/${id}/runs/${runId}` as const;
 
   const count = (outcome: FindingOutcome) => findings.filter((finding) => finding.outcome === outcome).length;
   // Same as the web app: shown as the backend stored it, never worked out from the findings.

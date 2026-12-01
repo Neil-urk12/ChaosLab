@@ -36,8 +36,14 @@ by date.
   status, score, evidence coverage, findings, recommendations, failure timelines, and
   scenario results, with a detail screen for a scenario and for a finding. It shared the
   web app's response types and label, format, and scoring helpers instead of copying
-  them. The server address came from the build-time `EXPO_PUBLIC_API_URL`, and an account
-  with a pending password change was sent to the web app. `make dev-mobile` started it.
+  them. Its first screen asked for the server address, checked that ChaosLab answered
+  there, and saved it on the device, so a build needed no `.env`;
+  `EXPO_PUBLIC_API_URL` only pre-filled it. The address was trimmed and had to start with
+  `http://` or `https://`. The sign-in screen showed the server and could go back to
+  change it, and so could the "Can't reach ChaosLab" screen. Switching to another server
+  cleared the saved tokens and cached results, so one instance's credentials and data
+  never reached another. An account with a pending password change was sent to
+  the web app. `make dev-mobile` started it.
 - Website: the installation docs gained a Licenses section. It said which organisations
   that install ChaosLab needed their own QuestPDF license: publicly traded companies,
   government agencies, and anyone writing their own code against QuestPDF.

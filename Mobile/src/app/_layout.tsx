@@ -2,7 +2,6 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useColorScheme } from 'react-native';
 
 import { useTheme } from '@/constants/theme';
-import { baseUrl } from '@/lib/api';
 import { SessionProvider, useSession } from '@/lib/session';
 import { Notice } from '@/lib/ui';
 
@@ -23,20 +22,27 @@ export default function RootLayout() {
 }
 
 function Screens() {
-  const { state, retry, signOut } = useSession();
+  const { state, server, retry, signOut, changeServer } = useSession();
 
-  if (!baseUrl)
-    return <Notice title="No server address" text="This build was made without EXPO_PUBLIC_API_URL, so it does not know where ChaosLab is. Set it and rebuild." />;
   if (state.status === 'loading') return <Notice />;
   if (state.status === 'unreachable')
-    return <Notice title="Can't reach ChaosLab" text={`No answer from ${baseUrl}. Check your connection and that the server is running.`} action={['Try again', retry]} />;
+    return (
+      <Notice
+        title="Can't reach ChaosLab"
+        text={`No answer from ${server}. Check your connection and that the server is running.`}
+        actions={[
+          ['Try again', retry],
+          ['Change server', changeServer],
+        ]}
+      />
+    );
   // Every data endpoint answers 403 until the password is changed, and this viewer cannot change it.
   if (state.status === 'signedIn' && state.user.mustChangePassword)
     return (
       <Notice
         title="Password change required"
         text="Sign in to the ChaosLab web app to set a new password, then sign in here again."
-        action={['Sign out', signOut]}
+        actions={[['Sign out', signOut]]}
       />
     );
 
@@ -50,7 +56,10 @@ function Screens() {
         <Stack.Screen name="projects/[id]/runs/[runId]/scenarios/[executionId]" options={{ title: 'Scenario' }} />
         <Stack.Screen name="projects/[id]/runs/[runId]/findings/[findingId]" options={{ title: 'Finding' }} />
       </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={state.status === 'connect'}>
+        <Stack.Screen name="connect" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={state.status === 'signedOut'}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>

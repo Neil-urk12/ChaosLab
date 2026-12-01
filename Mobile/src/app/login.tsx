@@ -7,7 +7,7 @@ import { Button, Txt, inputStyle } from '@/lib/ui';
 
 export default function Login() {
   const theme = useTheme();
-  const { signIn } = useSession();
+  const session = useSession();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +16,7 @@ export default function Login() {
   async function submit() {
     if (busy || !identifier.trim() || !password) return;
     setBusy(true);
-    const problem = await signIn(identifier, password);
+    const problem = await session.signIn(identifier, password);
     // On success the layout replaces this screen, so there is nothing left to update.
     if (problem) {
       setError(problem);
@@ -31,6 +31,9 @@ export default function Login() {
           ChaosLab
         </Txt>
         <Txt tone="dim">Sign in to view your projects and test results.</Txt>
+        <Txt variant="mono" tone="dim">
+          {session.server}
+        </Txt>
         <TextInput
           accessibilityLabel="Username or email"
           placeholder="Username or email"
@@ -63,6 +66,7 @@ export default function Login() {
           </Txt>
         ) : null}
         <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={submit} disabled={busy || !identifier.trim() || !password} />
+        <Button plain label="Change server" onPress={session.changeServer} disabled={busy} />
       </View>
     </KeyboardAvoidingView>
   );
