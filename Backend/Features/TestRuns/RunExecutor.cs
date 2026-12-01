@@ -27,6 +27,8 @@ public sealed class RunExecutor(
     DependencySimulator simulator, ILogger<RunExecutor> logger) : BackgroundService
 {
     public const string IdempotencyHeader = "Idempotency-Key";
+    // Vendor-prefixed names such as X-Idempotency-Key are idempotency keys too.
+    public static bool IsIdempotencyHeader(string name) => name.EndsWith(IdempotencyHeader, StringComparison.OrdinalIgnoreCase);
     public const string NoDependency = "No dependency URL is set for this target, so the simulator has nothing to stand in for. Add one in Settings.";
     public const string SimulatorNotInPath = "The target made no call through the dependency simulator during the faulted request, so the fault never reached it.";
     public const string ForbiddenNeedsAccount = "A forbidden credential needs a second account without access, which ChaosLab cannot supply yet.";
@@ -56,6 +58,22 @@ public sealed class RunExecutor(
         HttpMethod Method, Uri Url, byte[]? Body, string? ContentType, List<KeyValuePair<string, string>> Headers,
         List<KeyValuePair<string, string>> EnvironmentHeaders, List<string> Secrets, Action<HttpRequestMessage, string?> Authenticate, bool HasCredential)
     {
+        // The first idempotency key header the request carries, from the spec or the environment, or the standard name.
+        public string KeyHeader => Headers.Select(header => header.Key).FirstOrDefault(IsIdempotencyHeader) ?? IdempotencyHeader;
+
+        // Puts the key, or none, in every idempotency key header, so a second name (an environment header beside the
+        // spec's own) can't carry a fresh key on each copy that is meant to share one.
+        public void SetKey(HttpRequestMessage request, Guid? key)
+        {
+            foreach (var name in Headers.Select(header => header.Key).Where(IsIdempotencyHeader)
+                .Distinct(StringComparer.OrdinalIgnoreCase).DefaultIfEmpty(IdempotencyHeader))
+            {
+                request.Headers.Remove(name);
+                if (key is { } value)
+                    request.Headers.TryAddWithoutValidation(name, value.ToString());
+            }
+        }
+
         public HttpRequestMessage Create(HttpContent? content = null)
         {
             // An empty body where there is none: without content the HTTP handler quietly re-sends the request, up to
@@ -68,7 +86,7 @@ public sealed class RunExecutor(
             {
                 // A fresh key per request: with the spec's fixed example, a correct target replays its stored answer
                 // and the request never really runs. The duplicate scenario replaces it with its own key afterwards.
-                var value = name.Equals(IdempotencyHeader, StringComparison.OrdinalIgnoreCase) ? Guid.NewGuid().ToString() : configured;
+                var value = IsIdempotencyHeader(name) ? Guid.NewGuid().ToString() : configured;
                 // Content headers (a global Content-Type) only fit on the body; a request without one has nothing to describe.
                 if (!request.Headers.TryAddWithoutValidation(name, value) && (content is not null || Body is not null))
                 {
@@ -532,9 +550,7 @@ public sealed class RunExecutor(
                     await Task.Delay(TimeSpan.FromMilliseconds((copy - 1) * gapMs), time, cancellationToken);
                     var request = prepared.Create();
                     Guid? idempotencyKey = key switch { "same" => shared, "different" => Guid.NewGuid(), _ => null };
-                    request.Headers.Remove(IdempotencyHeader);
-                    if (idempotencyKey is { } value)
-                        request.Headers.TryAddWithoutValidation(IdempotencyHeader, value.ToString());
+                    prepared.SetKey(request, idempotencyKey);
                     return await SendAsync(context, execution, prepared, request, first + copy, idempotencyKey,
                         new() { ["phase"] = "fault", ["copy"] = copy, ["key"] = key }, cancellationToken);
                 }));
@@ -548,15 +564,12 @@ public sealed class RunExecutor(
                 var probability = parameters.GetProperty("probability").GetDouble();
                 // One logical operation retried: every attempt, the one that gets through included, carries the same key.
                 var retryKey = Guid.NewGuid();
-                var keyed = prepared.Headers.Any(header => header.Key.Equals(IdempotencyHeader, StringComparison.OrdinalIgnoreCase));
+                var keyed = prepared.Headers.Any(header => IsIdempotencyHeader(header.Key));
                 HttpRequestMessage Retry()
                 {
                     var request = prepared.Create();
                     if (keyed)
-                    {
-                        request.Headers.Remove(IdempotencyHeader);
-                        request.Headers.TryAddWithoutValidation(IdempotencyHeader, retryKey.ToString());
-                    }
+                        prepared.SetKey(request, retryKey);
                     return request;
                 }
                 // shortcut: the retries follow each other at once, like a client without backoff; add a gap setting
@@ -766,6 +779,9 @@ public sealed class RunExecutor(
         using var client = TargetClient.CreateClient(httpClientFactory, target.VerifyTls);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(target.RequestTimeoutSeconds));
+        // The key as sent, so the evidence shows it on every keyed request, not only on those a scenario keys itself.
+        correlationId ??= request.Headers.TryGetValues(prepared.KeyHeader, out var sentKeys)
+            && Guid.TryParse(sentKeys.FirstOrDefault(), out var sentKey) ? sentKey : null;
         // The spec path, not the sent URL: it matches the endpoint, and an apiKey in the query never gets stored.
         var observation = new HttpObservation
         {

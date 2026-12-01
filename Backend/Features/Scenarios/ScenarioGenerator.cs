@@ -2,6 +2,7 @@ using System.Text.Json;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
 using Backend.Features.ApiSpecs;
+using Backend.Features.TestRuns;
 using Backend.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,7 +30,7 @@ public static class ScenarioGenerator
             && endpoint.Parameters.RootElement.EnumerateArray().Any(parameter =>
                 Resolve(root, parameter) is { } p
                 && p.TryGetProperty("in", out var location) && location.GetString() == "header"
-                && p.TryGetProperty("name", out var name) && string.Equals(name.GetString(), "Idempotency-Key", StringComparison.OrdinalIgnoreCase));
+                && p.TryGetProperty("name", out var name) && RunExecutor.IsIdempotencyHeader(name.GetString() ?? ""));
         var security = endpoint.SecurityRequirements is null
             ? root.TryGetProperty("security", out var global) ? GetSpec.SchemeNames(global) : []
             : GetSpec.SchemeNames(endpoint.SecurityRequirements.RootElement);

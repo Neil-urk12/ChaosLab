@@ -44,6 +44,18 @@ by date.
 
 ### Changed
 
+- A header whose name ended in `Idempotency-Key`, such as `X-Idempotency-Key`, was
+  treated as an idempotency key. The runner sent a new key in it on every request, a
+  Duplicate Request or 5xx Storm used it for the key it shared or varied, the generator
+  offered the keyed Duplicate Request for it, and it needed no test value. Before, only
+  the exact name `Idempotency-Key` was recognised, so other names sent the spec's example
+  every time.
+- Every request's evidence stored the idempotency key it was sent with. Before, the
+  baseline, latency, timeout and recovery requests showed no key although they carried
+  one.
+- Validating a credential in Settings gave up after 30 seconds, like the connection
+  check and the preflight. Before, it waited for the target's full request timeout, up
+  to 300 seconds.
 - Scenarios on POST, PUT, PATCH and DELETE operations ran after all other scenarios, with
   DELETE last, and one at a time whatever the run's concurrency. Before, they ran in path
   order beside the reads, so a DELETE could remove the record a later read needed.

@@ -631,6 +631,47 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         Assert.Equal(2, keys.Count);
         Assert.All(keys, key => Assert.True(Guid.TryParse(key, out _)));
         Assert.NotEqual(keys[0], keys[1]);
+        // The evidence shows the key each request was sent with.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var stored = await db.HttpObservations.AsNoTracking().OrderBy(o => o.AttemptNo).Select(o => o.CorrelationId.ToString()).ToListAsync();
+        Assert.Equal(keys, stored);
+    }
+
+    [Fact]
+    public async Task A_vendor_prefixed_idempotency_key_header_gets_fresh_and_shared_keys_too()
+    {
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var spec = Spec.Replace("name: Idempotency-Key", "name: X-Idempotency-Key");
+        Assert.NotEqual(Spec, spec);
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        var latency = scenarios.Single(s => s.HttpMethod == "POST" && s.Path == "/orders" && s.Type == ScenarioType.Latency).Id;
+        var duplicate = scenarios.Single(s => s.HttpMethod == "POST" && s.Path == "/orders" && s.Type == ScenarioType.DuplicateRequest).Id;
+        await SetParametersAsync(client, projectId, latency, new { delayMs = 0 });
+        await CreateRunAsync(client, projectId, [latency, duplicate]);
+
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        Assert.True(await executor.TickAsync(CancellationToken.None));
+
+        // Baseline and fault get a fresh key each; the generator saw the header, so the two copies share one.
+        var keys = received.Where(r => r.Method == "POST").Select(r => r.IdempotencyKey).ToList();
+        Assert.Equal(4, keys.Count);
+        Assert.All(keys, key => Assert.True(Guid.TryParse(key, out _)));
+        Assert.Equal(3, keys.Distinct().Count());
+
+        // A second key header from the environment shares the copies' key too, instead of a fresh one per copy.
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/projects/{projectId}/environment/headers",
+            new { name = "Idempotency-Key", value = "env-key", secret = false, appliesTo = new[] { "POST /orders" } })).StatusCode);
+        await CreateRunAsync(client, projectId, [duplicate]);
+        Assert.True(await executor.TickAsync(CancellationToken.None));
+        var copies = received.Where(r => r.Method == "POST").Skip(4).Select(r => r.IdempotencyKey).ToList();
+        Assert.Equal(2, copies.Count);
+        Assert.True(Guid.TryParse(copies[0], out _));
+        Assert.Single(copies.Distinct());
     }
 
     [Fact]
@@ -1436,7 +1477,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
                         using var reader = new StreamReader(request.InputStream);
                         var body = await reader.ReadToEndAsync();
                         received.Enqueue(new(request.HttpMethod, request.Url!.AbsolutePath, request.Headers["Authorization"],
-                            request.Headers[RunExecutor.IdempotencyHeader], request.ContentType, body,
+                            request.Headers[RunExecutor.IdempotencyHeader] ?? request.Headers["X-Idempotency-Key"], request.ContentType, body,
                             request.Headers["Cookie"], request.Url!.Query));
                         context.Response.Headers.Add("Set-Cookie", "session=leaked; Path=/");
                         var last = request.Url.Segments[^1];

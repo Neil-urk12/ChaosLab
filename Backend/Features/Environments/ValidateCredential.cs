@@ -63,8 +63,9 @@ public static class ValidateCredential
         }
         TargetClient.Authenticate(request, profile.AuthType, secret, config.Username, info);
 
+        // Capped at 30 s like CheckConnection and the preflight: the target's own timeout (up to 300 s) would leave the page waiting.
         var probe = await TargetClient.SendAsync(httpClientFactory, request, environment.VerifyTls,
-            environment.RequestTimeoutSeconds, cancellationToken);
+            Math.Min(environment.RequestTimeoutSeconds, 30), cancellationToken);
         var valid = probe.Status is >= 200 and < 300;
         var credential = profile.AuthType switch
         {

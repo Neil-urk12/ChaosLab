@@ -51,7 +51,7 @@ public static class TestValues
                     or JsonValueKind.True or JsonValueKind.False } value
                     ? value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText()
                     : null;
-                var generated = location == "header" && name.Equals(RunExecutor.IdempotencyHeader, StringComparison.OrdinalIgnoreCase);
+                var generated = location == "header" && RunExecutor.IsIdempotencyHeader(name);
                 inputs.Add(new(Key(location, name), location, name, example, generated));
             }
 
