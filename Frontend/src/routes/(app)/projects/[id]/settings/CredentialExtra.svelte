@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import SecretInput from '$lib/components/SecretInput.svelte';
 	import { send } from '$lib/problem';
 
 	// One optional extra of a stored credential for Authentication Expiry: an expired one, or one without access.
@@ -61,9 +62,16 @@
 					<input bind:value={username} required autocomplete="off" class="auth-input mt-2" />
 				</label>
 			{/if}
-			<label for="extra-{id}" class="block min-w-60 flex-1 text-xs text-slate-400">{needsUsername ? 'Password' : 'Secret'}
-				<input id="extra-{id}" type="password" bind:value={secret} required autocomplete="new-password" class="auth-input mt-2 font-mono" />
-			</label>
+			<div class="min-w-60 flex-1 text-xs text-slate-400">
+				<label for="extra-{id}" class="block">{needsUsername ? 'Password' : 'Secret'}</label>
+				<SecretInput
+					id="extra-{id}"
+					bind:value={secret}
+					label="{title.toLowerCase()} {needsUsername ? 'password' : 'secret'}"
+					inputClass="font-mono"
+					class="mt-2"
+				/>
+			</div>
 			<button type="button" onclick={() => ((editing = false), (error = ''))} class="h-9 text-[13px] text-slate-400 hover:text-slate-100">Cancel</button>
 			<button type="submit" disabled={busy} class="h-9 rounded-md bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">Save</button>
 		</form>

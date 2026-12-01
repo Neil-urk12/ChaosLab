@@ -3,6 +3,7 @@
 	import type { AuthType, SecurityScheme } from '$lib/api';
 	import { dateTime } from '$lib/format';
 	import { send } from '$lib/problem';
+	import SecretInput from '$lib/components/SecretInput.svelte';
 	import CredentialExtra from './CredentialExtra.svelte';
 
 	let { scheme, api, canEdit, hasTarget }: { scheme: SecurityScheme; api: string; canEdit: boolean; hasTarget: boolean } = $props();
@@ -95,9 +96,16 @@
 						</label>
 					{/if}
 					<div class="text-xs text-slate-400">
-						<label for="secret-{scheme.name}">{type === 'Basic' ? 'Password' : typeLabels[type]}</label>
+						<label for="secret-{scheme.name}" class="block">{type === 'Basic' ? 'Password' : typeLabels[type]}</label>
 						{#if replacing}
-							<input id="secret-{scheme.name}" type="password" bind:value={secret} required autocomplete="new-password" disabled={!canEdit} class="auth-input mt-2 font-mono" />
+							<SecretInput
+								id="secret-{scheme.name}"
+								bind:value={secret}
+								label={type === 'Basic' ? 'password' : typeLabels[type]}
+								disabled={!canEdit}
+								inputClass="font-mono"
+								class="mt-2"
+							/>
 						{:else}
 							<div class="auth-input mt-2 flex items-center justify-between gap-3">
 								<span class="truncate font-mono text-slate-200">{'•'.repeat(24)}{credential?.hint}</span>

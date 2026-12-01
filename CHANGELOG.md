@@ -74,6 +74,10 @@ by date.
   from `Website/build/`, configured in `Website/wrangler.jsonc`, with custom 404
   handling. It was a second copy only: GitHub Pages stayed the official site and the
   install script's address until the project had its own domain.
+- Target credential fields in Settings gained a show/hide eye toggle when typing or
+  replacing a token, key, password, expired token, or account-without-access secret.
+  Saved secrets remained encrypted on the server and still showed only their last 4
+  characters after saving.
 
 ### Changed
 

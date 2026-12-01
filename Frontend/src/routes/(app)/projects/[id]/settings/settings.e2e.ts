@@ -82,7 +82,7 @@ test('an account without access is added to a stored credential and then shown b
 	await expect(expired).toContainText("ChaosLab can't make an expired one. Without it, an invalid one stands in.");
 	const forbidden = page.locator('#credentials div.space-y-2', { hasText: 'Account without access' }).last();
 	await forbidden.getByRole('button', { name: '+ Add' }).click();
-	await forbidden.getByLabel('Secret').fill('viewer-token-41b7');
+	await forbidden.getByLabel('Secret', { exact: true }).fill('viewer-token-41b7');
 	await forbidden.getByRole('button', { name: 'Save' }).click();
 
 	await expect(forbidden).toContainText('41b7');
@@ -108,7 +108,7 @@ test('replacing a Basic account without access starts from its saved username', 
 	await expect(forbidden).toContainText('viewer');
 	await forbidden.getByRole('button', { name: 'Replace' }).click();
 	await expect(forbidden.getByLabel('Username')).toHaveValue('viewer');
-	await expect(forbidden.getByLabel('Password')).toHaveValue('');
+	await expect(forbidden.getByLabel('Password', { exact: true })).toHaveValue('');
 });
 
 test('replacing the simulator token and adding a header preserve unsaved target edits', async ({ page }) => {
@@ -178,4 +178,54 @@ test('a failed token replacement shows its error next to Replace token instead o
 	const alert = replaceRow.getByRole('alert');
 	await expect(alert).toHaveText('No dependency URL is set, so there is no simulator token to replace.');
 	await expect(page.locator('#target').getByRole('alert')).toHaveCount(1);
+});
+
+test('eye toggle reveals and hides primary, expired, and forbidden credential inputs while typing', async ({ page }) => {
+	const state = await mockSettings(page);
+	const credential = {
+		authType: 'Bearer', label: 'staging-ci-token', hint: 'oken', username: null, validatedAt: null, valid: null, validation: null,
+		expiredHint: null as string | null, forbiddenHint: null as string | null, forbiddenUsername: null
+	};
+	state.schemes.push({
+		name: 'HTTPBearer', inSpec: true, type: 'http', httpScheme: 'bearer', in: null, parameterName: null,
+		operations: ['GET /payments'], credential
+	});
+	await page.route(/\/api\/projects\/a\/environment\/credentials\/HTTPBearer$/, (route) => {
+		const body = route.request().postDataJSON();
+		if (body.secret) credential.hint = body.secret.slice(-4);
+		return route.fulfill({ status: 204 });
+	});
+
+	await page.goto(`${origin}/projects/a/settings`);
+	const credentials = page.locator('#credentials');
+
+	// Saved credential only exposes its 4-character hint; clicking Replace shows the masked input with an eye toggle.
+	await credentials.getByRole('button', { name: 'Replace' }).click();
+	const primaryInput = credentials.getByLabel('Bearer token', { exact: true });
+	const primaryToggle = credentials.getByRole('button', { name: 'Show Bearer token' });
+	await expect(primaryInput).toHaveAttribute('type', 'password');
+	await primaryInput.fill('tok_live_9876');
+	await primaryToggle.click();
+	await expect(primaryInput).toHaveAttribute('type', 'text');
+	await expect(credentials.getByRole('button', { name: 'Hide Bearer token' })).toHaveAttribute('aria-pressed', 'true');
+	await credentials.getByRole('button', { name: 'Hide Bearer token' }).click();
+	await expect(primaryInput).toHaveAttribute('type', 'password');
+
+	await credentials.getByRole('button', { name: 'Save credentials' }).click();
+	await expect(credentials).toContainText('9876');
+	await expect(credentials).not.toContainText('tok_live_9876');
+
+	// Expired token and Account without access extras also have eye toggles while entering secrets.
+	for (const sectionTitle of ['Expired token', 'Account without access']) {
+		const section = page.locator('#credentials div.space-y-2', { hasText: sectionTitle }).last();
+		await section.getByRole('button', { name: '+ Add' }).click();
+		const secretInput = section.getByLabel('Secret', { exact: true });
+		await expect(secretInput).toHaveAttribute('type', 'password');
+		await secretInput.fill('secret-value');
+		await section.getByRole('button', { name: `Show ${sectionTitle.toLowerCase()} secret` }).click();
+		await expect(secretInput).toHaveAttribute('type', 'text');
+		await section.getByRole('button', { name: `Hide ${sectionTitle.toLowerCase()} secret` }).click();
+		await expect(secretInput).toHaveAttribute('type', 'password');
+		await section.getByRole('button', { name: 'Cancel' }).click();
+	}
 });
