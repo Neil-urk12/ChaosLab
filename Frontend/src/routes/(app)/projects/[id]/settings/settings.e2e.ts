@@ -8,6 +8,7 @@ const newToken = 'b'.repeat(64);
 async function mockSettings(page: Page) {
 	let token = oldToken;
 	const headers: { id: string; name: string; value: string | null; secret: boolean; hint: string | null; appliesTo: string[] }[] = [];
+	const schemes: unknown[] = [];
 
 	await page.route('**/api/auth/me', (route) => route.fulfill({
 		json: { id: 'maya', userName: 'maya', displayName: 'Maya Chen', email: null, mustChangePassword: false, roles: [] }
@@ -41,7 +42,7 @@ async function mockSettings(page: Page) {
 				resetRequest: 'POST /test/reset'
 			},
 			specServers: [],
-			schemes: [],
+			schemes,
 			headers
 		}
 	}));
@@ -52,11 +53,63 @@ async function mockSettings(page: Page) {
 	});
 
 	return {
+		schemes,
 		setToken: (next: string) => {
 			token = next;
 		}
 	};
 }
+
+test('an account without access is added to a stored credential and then shown by its hint only', async ({ page }) => {
+	const state = await mockSettings(page);
+	const credential = {
+		authType: 'Bearer', label: null, hint: '3f9a', username: null, validatedAt: null, valid: null, validation: null,
+		expiredHint: null as string | null, forbiddenHint: null as string | null, forbiddenUsername: null
+	};
+	state.schemes.push({
+		name: 'bearerAuth', inSpec: true, type: 'http', httpScheme: 'bearer', in: null, parameterName: null,
+		operations: ['GET /payments'], credential
+	});
+	let sent: unknown = null;
+	await page.route(/\/api\/projects\/a\/environment\/credentials\/bearerAuth\/forbidden$/, (route) => {
+		sent = route.request().postDataJSON();
+		credential.forbiddenHint = '41b7';
+		return route.fulfill({ status: 204 });
+	});
+
+	await page.goto(`${origin}/projects/a/settings`);
+	const expired = page.locator('#credentials div.space-y-2', { hasText: 'Expired token' }).last();
+	await expect(expired).toContainText("ChaosLab can't make an expired one. Without it, an invalid one stands in.");
+	const forbidden = page.locator('#credentials div.space-y-2', { hasText: 'Account without access' }).last();
+	await forbidden.getByRole('button', { name: '+ Add' }).click();
+	await forbidden.getByLabel('Secret').fill('viewer-token-41b7');
+	await forbidden.getByRole('button', { name: 'Save' }).click();
+
+	await expect(forbidden).toContainText('41b7');
+	await expect(forbidden).not.toContainText('viewer-token');
+	expect(sent).toEqual({ secret: 'viewer-token-41b7', username: null });
+	await expect(forbidden.getByRole('button', { name: 'Remove' })).toBeVisible();
+});
+
+test('replacing a Basic account without access starts from its saved username', async ({ page }) => {
+	const state = await mockSettings(page);
+	state.schemes.push({
+		name: 'basicAuth', inSpec: true, type: 'http', httpScheme: 'basic', in: null, parameterName: null, operations: ['GET /payments'],
+		credential: {
+			authType: 'Basic', label: null, hint: '3f9a', username: 'ci', validatedAt: null, valid: null, validation: null,
+			expiredHint: null, forbiddenHint: '0000', forbiddenUsername: 'viewer'
+		}
+	});
+
+	await page.goto(`${origin}/projects/a/settings`);
+	// Basic has no expired form.
+	await expect(page.locator('#credentials')).not.toContainText('Expired');
+	const forbidden = page.locator('#credentials div.space-y-2', { hasText: 'Account without access' }).last();
+	await expect(forbidden).toContainText('viewer');
+	await forbidden.getByRole('button', { name: 'Replace' }).click();
+	await expect(forbidden.getByLabel('Username')).toHaveValue('viewer');
+	await expect(forbidden.getByLabel('Password')).toHaveValue('');
+});
 
 test('replacing the simulator token and adding a header preserve unsaved target edits', async ({ page }) => {
 	const state = await mockSettings(page);

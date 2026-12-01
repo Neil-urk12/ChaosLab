@@ -31,7 +31,7 @@ public sealed class RunExecutor(
     public static bool IsIdempotencyHeader(string name) => name.EndsWith(IdempotencyHeader, StringComparison.OrdinalIgnoreCase);
     public const string NoDependency = "No dependency URL is set for this target, so the simulator has nothing to stand in for. Add one in Settings.";
     public const string SimulatorNotInPath = "The target made no call through the dependency simulator during the faulted request, so the fault never reached it.";
-    public const string ForbiddenNeedsAccount = "A forbidden credential needs a second account without access, which ChaosLab cannot supply yet.";
+    public const string ForbiddenNeedsAccount = "A forbidden credential needs the credential of an account without access to this operation. Add one to the scheme's credential in Settings.";
     public const string NoCredential = "No credential is stored for this operation, so there is none to take away.";
     private const int MaxStoredBodyBytes = 16 * 1024;
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
@@ -52,11 +52,14 @@ public sealed class RunExecutor(
         string Path,
         JsonDocument EndpointParameters, JsonDocument? RequestBody, JsonDocument? Security, JsonDocument? TestValues, int RunnerAttempt);
 
-    // The endpoint's request, ready to be sent any number of times. Authenticate applies the stored credentials, or
-    // the given secret in their place. EnvironmentHeaders is the part of Headers that is not the endpoint's own.
+    // The endpoint's request, ready to be sent any number of times. Authenticate applies the stored credentials, or with
+    // an Authentication Expiry `sent` value ("missing", "invalid", "expired", "forbidden") what that sends in their place.
+    // EnvironmentHeaders is the part of Headers that is not the endpoint's own. HasExpired and HasForbidden: at least one
+    // of the credentials has that extra stored.
     private sealed record Prepared(
         HttpMethod Method, Uri Url, byte[]? Body, string? ContentType, List<KeyValuePair<string, string>> Headers,
-        List<KeyValuePair<string, string>> EnvironmentHeaders, List<string> Secrets, Action<HttpRequestMessage, string?> Authenticate, bool HasCredential)
+        List<KeyValuePair<string, string>> EnvironmentHeaders, List<string> Secrets, Action<HttpRequestMessage, string?> Authenticate,
+        bool HasCredential, bool HasExpired, bool HasForbidden)
     {
         // The first idempotency key header the request carries, from the spec or the environment, or the standard name.
         public string KeyHeader => Headers.Select(header => header.Key).FirstOrDefault(IsIdempotencyHeader) ?? IdempotencyHeader;
@@ -409,8 +412,10 @@ public sealed class RunExecutor(
         // Checked before Prepare, like the forbidden credential below: it is a settings gap, not a spec problem.
         if (simulated && context.Environment.DependencyUrl is null)
             return (ScenarioExecutionStatus.Skipped, NoDependency);
-        // Checked before Prepare: no fix to the spec makes it runnable, so its reason must not be a spec problem.
-        if (execution.ScenarioType == ScenarioType.AuthExpiry && parameters.GetProperty("credential").GetString() == "forbidden")
+        // Checked before Prepare when no credential has one: no fix to the spec makes it runnable, so its reason must
+        // not be a spec problem.
+        var forbidden = execution.ScenarioType == ScenarioType.AuthExpiry && parameters.GetProperty("credential").GetString() == "forbidden";
+        if (forbidden && context.Environment.AuthProfiles.All(profile => profile.ForbiddenCipherText is null))
             return (ScenarioExecutionStatus.Skipped, ForbiddenNeedsAccount);
         var (prepared, error) = Prepare(context, execution);
         if (prepared is null)
@@ -419,6 +424,8 @@ public sealed class RunExecutor(
         // Without a stored credential the faulted request would be the baseline again.
         if (execution.ScenarioType == ScenarioType.AuthExpiry && !prepared.HasCredential)
             return (ScenarioExecutionStatus.Skipped, NoCredential);
+        if (forbidden && !prepared.HasForbidden)
+            return (ScenarioExecutionStatus.Skipped, ForbiddenNeedsAccount);
         // A retry numbers its requests after the ones a failed try already stored, so no two share a number.
         var attempt = execution.RunnerAttempt == 1 ? 0
             : await db.HttpObservations.Where(observation => observation.ScenarioExecutionId == execution.Id)
@@ -610,17 +617,15 @@ public sealed class RunExecutor(
                 break;
             case ScenarioType.AuthExpiry:
                 // A request-side fault: the target itself has to reject it, so its answer is recorded as it came.
-                // shortcut: an expired credential can't be minted from outside, so an invalid one stands in for it.
+                // An expired credential can't be made from outside, so without a stored one an invalid one stands in.
                 var credential = parameters.GetProperty("credential").GetString();
-                var sent = credential == "missing" ? "missing" : "invalid";
-                var altered = prepared with
+                var sent = credential switch
                 {
-                    Authenticate = (request, _) =>
-                    {
-                        if (sent == "invalid")
-                            prepared.Authenticate(request, FaultInjector.InvalidCredential);
-                    }
+                    "missing" or "forbidden" => credential,
+                    "expired" when prepared.HasExpired => "expired",
+                    _ => "invalid"
                 };
+                var altered = prepared with { Authenticate = (request, _) => prepared.Authenticate(request, sent) };
                 faults = [await RecordAsync(SendAsync(context, execution, altered, altered.Create(), ++attempt, null,
                     new() { ["phase"] = "fault", ["credential"] = credential, ["sent"] = sent }, cancellationToken))];
                 await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
@@ -748,22 +753,43 @@ public sealed class RunExecutor(
                 .Select(requirement => requirement.EnumerateObject().Select(scheme => scheme.Name).ToList())
                 .FirstOrDefault(names => names.Count > 0 && names.All(name => Credential(name) is not null))
             : null;
-        var credentials = new List<(SchemeInfo Scheme, AuthType Type, string Secret, string? Username)>();
+        var credentials = new List<(SchemeInfo Scheme, AuthType Type, string Secret, string? Username, string? Expired, string? Forbidden, string? ForbiddenUsername)>();
+        // The extras are only decrypted for the scenario that sends them, so a broken one can't fail the others.
+        var extras = execution.ScenarioType == ScenarioType.AuthExpiry;
         foreach (var (scheme, profile) in (chosen ?? []).Select(name => Credential(name)!.Value))
         {
             if (protector.TryUnprotect(profile.SecretCipherText!, profile.Id) is not { } secret)
                 return (null, $"The credential of {scheme.Name} could not be decrypted. Enter the secret again.");
-            credentials.Add((scheme, profile.AuthType, secret, CredentialConfig.From(profile.PublicConfig).Username));
-            secrets.Add(secret);
+            string? expired = null, forbidden = null;
+            if (extras && profile.ExpiredCipherText is not null && (expired = protector.TryUnprotect(profile.ExpiredCipherText, profile.Id)) is null)
+                return (null, $"The expired credential of {scheme.Name} could not be decrypted. Enter it again.");
+            if (extras && profile.ForbiddenCipherText is not null && (forbidden = protector.TryUnprotect(profile.ForbiddenCipherText, profile.Id)) is null)
+                return (null, $"The forbidden credential of {scheme.Name} could not be decrypted. Enter it again.");
+            var config = CredentialConfig.From(profile.PublicConfig);
+            credentials.Add((scheme, profile.AuthType, secret, config.Username, expired, forbidden, config.ForbiddenUsername));
+            secrets.AddRange(new[] { secret, expired, forbidden }.OfType<string>());
         }
-        void Authenticate(HttpRequestMessage request, string? instead)
+        // A scheme without the extra keeps its own credential: of an API key and a user token sent together, usually
+        // only the user token differs for an expired session or an account without access.
+        void Authenticate(HttpRequestMessage request, string? sent)
         {
-            foreach (var (scheme, type, secret, username) in credentials)
-                TargetClient.Authenticate(request, type, instead ?? secret, username, scheme);
+            if (sent == "missing")
+                return;
+            foreach (var credential in credentials)
+            {
+                var (secret, username) = sent switch
+                {
+                    "invalid" => (FaultInjector.InvalidCredential, credential.Username),
+                    "expired" when credential.Expired is not null => (credential.Expired, credential.Username),
+                    "forbidden" when credential.Forbidden is not null => (credential.Forbidden, credential.ForbiddenUsername),
+                    _ => (credential.Secret, credential.Username)
+                };
+                TargetClient.Authenticate(request, credential.Type, secret, username, credential.Scheme);
+            }
         }
 
         return (new Prepared(new HttpMethod(execution.HttpMethod), url, body, contentType, headers, fromEnvironment, secrets, Authenticate,
-            credentials.Count > 0), null);
+            credentials.Count > 0, credentials.Any(c => c.Expired is not null), credentials.Any(c => c.Forbidden is not null)), null);
     }
 
     // Sends one request with the environment's timeout and records what came back. With inject, the scenario's fault is

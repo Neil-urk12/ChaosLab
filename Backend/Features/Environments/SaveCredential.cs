@@ -44,13 +44,10 @@ public static class SaveCredential
             errors["authType"] = ["Choose None, Bearer, ApiKey, or Basic."];
         else if (type != AuthType.None && string.IsNullOrEmpty(secret) && !keepSecret)
             errors["secret"] = [type == AuthType.Basic ? "Enter a password." : "Enter the secret."];
-        if (secret is { Length: > 8192 } || secret?.Any(char.IsControl) == true)
-            errors["secret"] = ["The secret must be at most 8192 characters with no line breaks."];
-        // Bearer tokens and API keys travel in header values, which must be ASCII; Basic is base64-encoded first.
-        else if (type is AuthType.Bearer or AuthType.ApiKey && secret?.Any(c => c > '~') == true)
-            errors["secret"] = ["Tokens and API keys can only contain ASCII characters."];
-        if (type == AuthType.Basic && (string.IsNullOrEmpty(username) || username.Length > 256 || username.Contains(':')))
-            errors["username"] = ["Enter a username of at most 256 characters without a colon."];
+        if (SecretError(type, secret) is { } badSecret)
+            errors["secret"] = [badSecret];
+        if (type == AuthType.Basic && BadUsername(username))
+            errors["username"] = [UsernameError];
         if (label is { Length: > 100 })
             errors["label"] = ["The label must be at most 100 characters."];
         if (errors.Count > 0)
@@ -63,6 +60,10 @@ public static class SaveCredential
             db.AuthProfiles.Add(profile);
         }
         var changed = profile.AuthType != type || !keepSecret || previous?.Username != username;
+        // The extras are of the same type as the credential, so another type leaves them meaningless.
+        var keepExtras = profile.AuthType == type;
+        if (!keepExtras)
+            (profile.ExpiredCipherText, profile.ForbiddenCipherText) = (null, null);
         profile.AuthType = type!.Value;
         if (type == AuthType.None)
             profile.SecretCipherText = null;
@@ -74,7 +75,10 @@ public static class SaveCredential
             type == AuthType.Basic ? username : null,
             changed ? null : previous?.ValidatedAt,
             changed ? null : previous?.Valid,
-            changed ? null : previous?.Validation).ToDocument();
+            changed ? null : previous?.Validation,
+            keepExtras ? previous?.ExpiredHint : null,
+            keepExtras ? previous?.ForbiddenHint : null,
+            keepExtras ? previous?.ForbiddenUsername : null).ToDocument();
         profile.UpdatedAt = time.GetUtcNow();
 
         try
@@ -87,4 +91,16 @@ public static class SaveCredential
         }
         return TypedResults.NoContent();
     }
+
+    public const string UsernameError = "Enter a username of at most 256 characters without a colon.";
+
+    public static bool BadUsername(string? username) => string.IsNullOrEmpty(username) || username.Length > 256 || username.Contains(':');
+
+    // Bearer tokens and API keys travel in header values, which must be ASCII; Basic is base64-encoded first.
+    public static string? SecretError(AuthType? type, string? secret) =>
+        secret is { Length: > 8192 } || secret?.Any(char.IsControl) == true
+            ? "The secret must be at most 8192 characters with no line breaks."
+            : type is AuthType.Bearer or AuthType.ApiKey && secret?.Any(c => c > '~') == true
+                ? "Tokens and API keys can only contain ASCII characters."
+                : null;
 }

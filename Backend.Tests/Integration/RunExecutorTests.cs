@@ -599,6 +599,50 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Auth_expiry_sends_the_stored_expired_and_forbidden_credentials_and_judges_an_answered_forbidden_one()
+    {
+        const string expiredToken = "expired-token-0001", viewerToken = "viewer-token-0002";
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl);
+        var credential = $"/api/projects/{projectId}/environment/credentials/bearerAuth";
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{credential}/expired", new { secret = expiredToken })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{credential}/forbidden", new { secret = viewerToken })).StatusCode);
+        var expired = scenarios.Single(s => s.Path == "/orders/{id}" && s.Type == ScenarioType.AuthExpiry).Id;
+        var forbidden = scenarios.Single(s => s.Path == "/echo" && s.Type == ScenarioType.AuthExpiry).Id;
+        await SetParametersAsync(client, projectId, forbidden, new { credential = "forbidden" });
+        var runId = await CreateRunAsync(client, projectId, [expired, forbidden]);
+
+        Assert.True(await ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services).TickAsync(CancellationToken.None));
+
+        // Each faulted request carried the stored extra; the baseline and recovery kept the valid token.
+        Assert.Equal([$"Bearer {Token}", $"Bearer {expiredToken}", $"Bearer {Token}"],
+            received.Where(r => r.Path == "/v1/orders/7").Select(r => r.Authorization).Take(3));
+        Assert.Equal([$"Bearer {Token}", $"Bearer {viewerToken}", $"Bearer {Token}"],
+            received.Where(r => r.Path == "/v1/echo").Select(r => r.Authorization));
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var executions = await db.ScenarioExecutions.AsNoTracking().Include(e => e.Observations)
+            .Where(e => e.TestRunId == runId).ToDictionaryAsync(e => e.ScenarioId);
+        string? Sent(Guid scenario) => executions[scenario].Observations.Single(o => o.Metadata.RootElement.GetProperty("phase").GetString() == "fault")
+            .Metadata.RootElement.GetProperty("sent").GetString();
+        Assert.Equal(("expired", "forbidden"), (Sent(expired), Sent(forbidden)));
+        // The stored extras are secrets: never kept in the evidence.
+        Assert.All(executions.Values.SelectMany(e => e.Observations), o =>
+            Assert.DoesNotContain(viewerToken, o.Metadata.RootElement.GetRawText()));
+
+        // The target answers everyone, so the account without access got its data: a Critical failure with its own fix.
+        var finding = await db.ResilienceFindings.AsNoTracking().SingleAsync(f => f.ScenarioExecutionId == executions[forbidden].Id);
+        Assert.Equal((ResilienceFindingOutcome.Failed, RecommendationSeverity.Critical), (finding.Outcome, finding.Severity));
+        var advice = await db.Recommendations.AsNoTracking().SingleAsync(r => r.ResilienceFindingId == finding.Id);
+        Assert.Equal(Recommender.For(Evaluator.Problem.AnsweredWithoutAccess).Title, advice.Title);
+    }
+
+    [Fact]
     public void Corrupted_bodies_are_broken_the_way_each_variant_says()
     {
         const string body = """{"id":7,"name":"book","tags":[true,null]}""";

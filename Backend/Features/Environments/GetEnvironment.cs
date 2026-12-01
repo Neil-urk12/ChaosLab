@@ -9,9 +9,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Features.Environments;
 
-// Non-secret part of an AuthProfile, stored in PublicConfig. Hint is the last 4 characters of the secret.
+// Non-secret part of an AuthProfile, stored in PublicConfig. Hint is the last 4 characters of the secret; the
+// Expired and Forbidden fields describe the optional extras for Authentication Expiry (SaveCredentialExtra).
 public sealed record CredentialConfig(
-    string? Label, string? Hint, string? Username, DateTimeOffset? ValidatedAt, bool? Valid, string? Validation)
+    string? Label, string? Hint, string? Username, DateTimeOffset? ValidatedAt, bool? Valid, string? Validation,
+    string? ExpiredHint = null, string? ForbiddenHint = null, string? ForbiddenUsername = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -38,7 +40,7 @@ public static class GetEnvironment
 
     public sealed record Credential(
         AuthType AuthType, string? Label, string? Hint, string? Username, DateTimeOffset? ValidatedAt, bool? Valid,
-        string? Validation);
+        string? Validation, string? ExpiredHint, string? ForbiddenHint, string? ForbiddenUsername);
 
     public sealed record Header(Guid Id, string Name, string? Value, bool Secret, string? Hint, List<string> AppliesTo);
 
@@ -77,7 +79,7 @@ public static class GetEnvironment
         {
             var config = CredentialConfig.From(profile.PublicConfig);
             return new Credential(profile.AuthType, config.Label, config.Hint, config.Username, config.ValidatedAt,
-                config.Valid, config.Validation);
+                config.Valid, config.Validation, config.ExpiredHint, config.ForbiddenHint, config.ForbiddenUsername);
         });
         var schemes = (await SchemeInfo.ForProjectAsync(db, id, cancellationToken))
             .Select(scheme => new Scheme(scheme.Name, true, scheme.Type, scheme.HttpScheme, scheme.In, scheme.ParameterName,

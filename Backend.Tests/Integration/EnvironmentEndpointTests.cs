@@ -219,6 +219,67 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Expired_and_forbidden_extras_are_stored_like_the_credential_and_dropped_with_its_type()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+        var url = $"/api/projects/{projectId}/environment";
+        var bearer = $"{url}/credentials/bearerAuth";
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(url, Target("https://api.test/v1"))).StatusCode);
+        async Task<GetEnvironment.Credential> CredentialAsync() =>
+            Assert.Single((await client.GetFromJsonAsync<GetEnvironment.Response>(url, Json))!.Schemes, s => s.Name == "bearerAuth").Credential!;
+
+        // Only for a stored credential, and only the two known extras.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"{bearer}/expired", new { secret = "old-token-9d2e" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(bearer, new { authType = "Bearer", secret = Token })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"{bearer}/stale", new { secret = "old-token-9d2e" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{bearer}/expired", new { secret = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{bearer}/expired", new { secret = "tökén" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{bearer}/expired", new { secret = "old-token-9d2e" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{bearer}/forbidden", new { secret = "viewer-token-41b7" })).StatusCode);
+        var raw = await client.GetStringAsync(url);
+        Assert.DoesNotContain("old-token-9d2e", raw);
+        Assert.DoesNotContain("viewer-token-41b7", raw);
+        var credential = await CredentialAsync();
+        Assert.Equal(("9d2e", "41b7", "3f9a"), (credential.ExpiredHint, credential.ForbiddenHint, credential.Hint));
+
+        // Replacing the secret or the label keeps them; another type drops them.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(bearer, new { authType = "Bearer", secret = "new-token-77aa" })).StatusCode);
+        Assert.Equal(("9d2e", "41b7"), ((await CredentialAsync()).ExpiredHint, (await CredentialAsync()).ForbiddenHint));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{bearer}/expired")).StatusCode);
+        Assert.Equal(((string?)null, "41b7"), ((await CredentialAsync()).ExpiredHint, (await CredentialAsync()).ForbiddenHint));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(bearer, new { authType = "Basic", username = "ci", secret = "pass-1234" })).StatusCode);
+        credential = await CredentialAsync();
+        Assert.Equal(((string?)null, (string?)null), (credential.ExpiredHint, credential.ForbiddenHint));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var stored = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().AuthProfiles.SingleAsync();
+            Assert.Equal((null, null), (stored.ExpiredCipherText, stored.ForbiddenCipherText));
+        }
+
+        // Basic has no expired form; its account without access needs a username.
+        var basic = await client.PutAsJsonAsync($"{bearer}/expired", new { secret = "pass-0000" });
+        Assert.Equal(HttpStatusCode.Conflict, basic.StatusCode);
+        Assert.Contains(SaveCredentialExtra.NoExpiredBasic, await basic.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{bearer}/forbidden", new { secret = "pass-0000" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{bearer}/forbidden", new { username = "viewer", secret = "pass-0000" })).StatusCode);
+        credential = await CredentialAsync();
+        Assert.Equal(("0000", "viewer"), (credential.ForbiddenHint, credential.ForbiddenUsername));
+
+        // A viewer can't set or remove them.
+        await using (var scope = factory.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().ProjectMembers.Where(m => m.ProjectId == projectId)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, ProjectRole.Viewer));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"{bearer}/forbidden", new { username = "x", secret = "pass-1111" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"{bearer}/forbidden")).StatusCode);
+        Assert.Equal(("0000", "viewer"), ((await CredentialAsync()).ForbiddenHint, (await CredentialAsync()).ForbiddenUsername));
+    }
+
+    [Fact]
     public async Task Check_connection_reports_status_and_unreachable_targets()
     {
         using var listener = StartTarget(out var baseUrl);
@@ -278,6 +339,8 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         var url = $"/api/projects/{projectId}/environment";
         await client.PutAsJsonAsync(url, Target("https://api.test/v1"));
         await client.PutAsJsonAsync($"{url}/credentials/bearerAuth", new { authType = "Bearer", secret = Token, label = "ci" });
+        await client.PutAsJsonAsync($"{url}/credentials/bearerAuth/expired", new { secret = "old-token-9d2e" });
+        await client.PutAsJsonAsync($"{url}/credentials/bearerAuth/forbidden", new { secret = "viewer-token-41b7" });
         await client.PostAsJsonAsync($"{url}/headers", new { name = "X-Signature", value = "sig-81c0", secret = true });
         await client.PostAsJsonAsync($"{url}/headers", new { name = "X-Tenant-Id", value = "tenant-01" });
 
@@ -290,11 +353,12 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(url, Target("https://attacker.example/v1"))).StatusCode);
         settings = (await client.GetFromJsonAsync<GetEnvironment.Response>(url, Json))!;
         var credential = Assert.Single(settings.Schemes, s => s.Name == "bearerAuth").Credential!;
-        Assert.Equal((null, "ci"), (credential.Hint, credential.Label));
+        Assert.Equal((null, "ci", null, null), (credential.Hint, credential.Label, credential.ExpiredHint, credential.ForbiddenHint));
         Assert.Equal("X-Tenant-Id", Assert.Single(settings.Headers).Name);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsync($"{url}/credentials/bearerAuth/validate", null)).StatusCode);
         await using var scope = factory.Services.CreateAsyncScope();
-        Assert.Null((await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().AuthProfiles.SingleAsync()).SecretCipherText);
+        var stored = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().AuthProfiles.SingleAsync();
+        Assert.Equal((null, null, null), (stored.SecretCipherText, stored.ExpiredCipherText, stored.ForbiddenCipherText));
     }
 
     [Theory]

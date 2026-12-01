@@ -27,7 +27,7 @@ public static class Evaluator
         Unhandled, NotRecovered, NoReadDeadline,
         RetryStorm, RetryWithoutPause,
         DuplicatesBroke, SeparateRejected, DuplicateSideEffects,
-        AnsweredWithoutCredential, AuthUnhandled, AuthWrongStatus,
+        AnsweredWithoutCredential, AnsweredWithoutAccess, AuthUnhandled, AuthWrongStatus,
         DependencyNotContained, NoFallback, IgnoredRetryAfter, DependencyResponseUnhandled, BreakerStuckOpen,
         InvariantViolated, FailedWithoutFault
     }
@@ -176,10 +176,21 @@ public static class Evaluator
     // Authentication Expiry: the target itself has to turn the request away, then accept the valid credential again.
     private static Verdict AuthFailure(HttpObservation? baseline, HttpObservation fault, HttpObservation probe)
     {
-        var what = fault.Metadata.RootElement.TryGetProperty("sent", out var sent) && sent.GetString() == "missing"
-            ? "A request without its credential" : "A request with an invalid credential";
+        var sent = fault.Metadata.RootElement.TryGetProperty("sent", out var value) ? value.GetString() : null;
+        var what = sent switch
+        {
+            "missing" => "A request without its credential",
+            "expired" => "A request with an expired credential",
+            "forbidden" => "A request from an account without access",
+            _ => "A request with an invalid credential"
+        };
         const string expected = "The request is rejected with 401 or 403, and the valid credential still works afterwards.";
-        const string notProven = "Whether an expired credential is treated the same way; one cannot be made from outside the target.";
+        var notProven = sent switch
+        {
+            "expired" => "Why the target refused the credential; its answer does not show that it was for the expiry.",
+            "forbidden" => "Whether the other operations check this account's access the same way.",
+            _ => "Whether an expired credential is treated the same way. Add an expired one to the scheme's credential in Settings to test it."
+        };
         var status = fault.UpstreamStatusCode;
         var verdict = status switch
         {
@@ -187,6 +198,9 @@ public static class Evaluator
                 "The endpoint does not handle a failed authentication.", notProven, Problem: Problem.AuthUnhandled),
             // The only failure that exposes data (PROJECT.md 12.3). A 3xx carries none: redirects aren't followed, so it
             // falls through to Degraded with the other refusals.
+            >= 200 and < 300 when sent == "forbidden" => new Verdict(ResilienceFindingOutcome.Failed, $"{what} was answered with {status}",
+                expected, "", "The endpoint answers an account that has no access to it.", "Whether the response held protected data.",
+                Severity: RecommendationSeverity.Critical, Problem: Problem.AnsweredWithoutAccess),
             >= 200 and < 300 => new Verdict(ResilienceFindingOutcome.Failed, $"{what} was answered with {status}", expected, "",
                 "The endpoint answers without the credential its spec requires.", "Whether the response held protected data.",
                 Severity: RecommendationSeverity.Critical, Problem: Problem.AnsweredWithoutCredential),

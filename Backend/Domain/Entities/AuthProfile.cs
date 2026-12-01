@@ -17,6 +17,11 @@ public class AuthProfile
     // Protected target credentials belong here, never in PublicConfig.
     [JsonIgnore]
     public byte[]? SecretCipherText { get; set; }
+    // Optional, for Authentication Expiry: an expired token, and the credential of an account without access.
+    [JsonIgnore]
+    public byte[]? ExpiredCipherText { get; set; }
+    [JsonIgnore]
+    public byte[]? ForbiddenCipherText { get; set; }
 
     // Metadata
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

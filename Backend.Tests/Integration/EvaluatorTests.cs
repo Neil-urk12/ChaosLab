@@ -15,13 +15,13 @@ public sealed class EvaluatorTests
     private static HttpObservation Observation(
         int attempt, string phase, int? status, long durationMs = 20, string body = "{}", string? error = null,
         ObservationOutcomeType outcome = ObservationOutcomeType.Forwarded, int? invariant = null, long bytes = 2,
-        string contentType = "application/json", long[]? calls = null, bool[]? injected = null) => new()
+        string contentType = "application/json", long[]? calls = null, bool[]? injected = null, string? sent = null) => new()
     {
         AttemptNo = attempt, UpstreamStatusCode = status, ClientStatusCode = status, DurationMs = durationMs, ErrorType = error,
         OutcomeType = outcome, ResponseBytes = status is null ? null : bytes,
         Metadata = JsonSerializer.SerializeToDocument(new Dictionary<string, object?>
         {
-            ["phase"] = phase, ["invariant"] = invariant, ["body"] = body,
+            ["phase"] = phase, ["invariant"] = invariant, ["body"] = body, ["sent"] = sent,
             ["headers"] = new Dictionary<string, string> { ["ETag"] = "1", ["Content-Type"] = contentType },
             // The simulator's call log: every call to the same dependency operation, at the given times, each changed by
             // the fault unless `injected` says otherwise.
@@ -293,6 +293,9 @@ public sealed class EvaluatorTests
 
         Assert.Equal([Evaluator.Problem.AnsweredWithoutCredential], Problems(ScenarioType.AuthExpiry, auth, Observation(2, "fault", 200)));
         Assert.Equal([Evaluator.Problem.AuthWrongStatus], Problems(ScenarioType.AuthExpiry, auth, Observation(2, "fault", 404)));
+        // An account without access that gets an answer is an access check missing, not a credential check.
+        Assert.Equal([Evaluator.Problem.AnsweredWithoutAccess], Problems(ScenarioType.AuthExpiry, new { credential = "forbidden" },
+            Observation(2, "fault", 200, sent: "forbidden")));
         // Rejected correctly, but the request after it failed: the problem is the missing recovery.
         Assert.Equal([Evaluator.Problem.NotRecovered], Problems(ScenarioType.AuthExpiry, auth, Observation(2, "fault", 401), recovery: 500));
         // One category, different problems: a retry storm and retries without a pause are both Retry findings.

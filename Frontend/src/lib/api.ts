@@ -221,6 +221,10 @@ export type Credential = {
 	validatedAt: string | null;
 	valid: boolean | null;
 	validation: string | null;
+	// Optional extras for Authentication Expiry, shown by their last 4 characters.
+	expiredHint: string | null;
+	forbiddenHint: string | null;
+	forbiddenUsername: string | null;
 };
 
 export type SecurityScheme = {

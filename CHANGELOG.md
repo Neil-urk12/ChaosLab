@@ -9,6 +9,15 @@ by date.
 
 ### Added
 
+- A stored credential could have two optional extras for Authentication Expiry, set in
+  Settings: an expired token or key, and the credential of an account without access to
+  the operations. They were encrypted like the credential and shown by their last 4
+  characters. An expired scenario sent the real expired token instead of an invalid
+  one, and a forbidden scenario ran instead of being skipped. An account without access
+  that got a successful answer was a Critical failure, with a recommendation to check
+  access on every operation. Changing the credential's type or moving the target to
+  another host removed the extras with it.
+
 - Owners and editors could replace a project's dependency simulator token from Settings,
   for a token that leaked outside ChaosLab. Before, the only way was to change the
   dependency URL and change it back. Calls to the old address stopped working until the

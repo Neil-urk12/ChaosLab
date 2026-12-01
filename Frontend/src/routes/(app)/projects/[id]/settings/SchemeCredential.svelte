@@ -3,6 +3,7 @@
 	import type { AuthType, SecurityScheme } from '$lib/api';
 	import { dateTime } from '$lib/format';
 	import { send } from '$lib/problem';
+	import CredentialExtra from './CredentialExtra.svelte';
 
 	let { scheme, api, canEdit, hasTarget }: { scheme: SecurityScheme; api: string; canEdit: boolean; hasTarget: boolean } = $props();
 
@@ -138,5 +139,18 @@
 			</div>
 			{#if error}<p class="text-[13px] text-rose-300" role="alert">{error}</p>{/if}
 		</form>
+
+		{#if credential?.hint && credential.authType === type}
+			<div class="space-y-4 border-t border-line pt-4">
+				<p class="text-xs text-slate-400">For Authentication Expiry (optional). Real credentials that its scenarios send in place of this one.</p>
+				{#if credential.authType !== 'Basic'}
+					<CredentialExtra url="{url}/expired" title="Expired {credential.authType === 'Bearer' ? 'token' : 'key'}" hint={credential.expiredHint}
+						help="ChaosLab can't make an expired one. Without it, an invalid one stands in." username={null} needsUsername={false} {canEdit} />
+				{/if}
+				<CredentialExtra url="{url}/forbidden" title="Account without access" hint={credential.forbiddenHint} username={credential.forbiddenUsername}
+					help="Valid, but not allowed to use these operations. Without it, forbidden scenarios are skipped."
+					needsUsername={credential.authType === 'Basic'} {canEdit} />
+			</div>
+		{/if}
 	{/if}
 </div>

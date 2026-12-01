@@ -70,8 +70,12 @@ public static class SaveTarget
             foreach (var profile in environment.AuthProfiles.Where(profile => profile.SecretCipherText is not null))
             {
                 var config = CredentialConfig.From(profile.PublicConfig);
-                profile.SecretCipherText = null;
-                profile.PublicConfig = (config with { Hint = null, ValidatedAt = null, Valid = null, Validation = null }).ToDocument();
+                (profile.SecretCipherText, profile.ExpiredCipherText, profile.ForbiddenCipherText) = (null, null, null);
+                profile.PublicConfig = (config with
+                {
+                    Hint = null, ValidatedAt = null, Valid = null, Validation = null,
+                    ExpiredHint = null, ForbiddenHint = null, ForbiddenUsername = null
+                }).ToDocument();
                 profile.UpdatedAt = now;
             }
             db.EnvironmentHeaders.RemoveRange(environment.Headers.Where(header => header.SecretCipherText is not null));

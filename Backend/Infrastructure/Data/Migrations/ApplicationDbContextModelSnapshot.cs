@@ -243,6 +243,12 @@ namespace Backend.Infrastructure.Data.Migrations
                     b.Property<Guid>("EnvironmentId")
                         .HasColumnType("uuid");
 
+                    b.Property<byte[]>("ExpiredCipherText")
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("ForbiddenCipherText")
+                        .HasColumnType("bytea");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

@@ -21,7 +21,7 @@
 		['Malformed JSON', 'Corrupts the response body, to check parser and schema error handling.'],
 		['Empty Response', 'Returns an empty body where a payload is expected.'],
 		['Slow Drip', 'Delivers the body a few bytes at a time, to check whole-operation deadlines.'],
-		['Authentication Expiry', 'Sends missing or invalid credentials, to check 401 and 403 handling.'],
+		['Authentication Expiry', 'Sends missing, invalid, expired, or forbidden credentials, to check 401 and 403 handling.'],
 		['DNS / Dependency-Resolution Failure', "Cuts the target's calls to a dependency, to check fallback and graceful degradation."],
 		['Duplicate request', 'Sends the same state-changing request twice, to check idempotency.']
 	];

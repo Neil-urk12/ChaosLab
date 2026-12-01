@@ -215,6 +215,7 @@ Built as the project's Team tab. Only Owners add, remove, or change the role of 
 4. The user supplies test credentials. They cannot be derived from the specification.
 5. Store them encrypted, apart from non-secret configuration. They are never shown in reports or logs.
 6. Send a validation request to the target. On failure, show the error and let the user update credentials. On success, mark the configuration validated.
+7. Optionally, for Authentication Expiry, add to a stored credential an expired token or key (not for Basic) and the credential of an account without access to its operations. They are stored encrypted like the credential, shown by their last 4 characters, not validated, and dropped when the credential's type changes or the target moves to another host.
 
 ### 2.13 Chaos scenario generation [Done]
 
@@ -266,7 +267,7 @@ The injector calls the target for real and changes what the runner receives. Eac
 - **429 Throttle**: one request answered with 429 and `Retry-After`, a wait of that long (capped at the request timeout), then a normal request.
 - **Malformed JSON** and **Empty Response**: one request whose body reaches the runner corrupted (truncated, invalid syntax, or wrong types) or empty.
 - **Slow Drip**: one request whose body is read a few bytes per interval, then a normal request. The target only faces a slow reader when the body is larger than the socket buffers.
-- **Authentication Expiry**: a request-side fault. The stored credential is left out (`missing`) or replaced with an invalid one (`invalid`, and `expired`, which cannot be minted from outside), then a request with the valid credential. `forbidden` is skipped with a reason, as is an operation with no stored credential.
+- **Authentication Expiry**: a request-side fault. The stored credential is left out (`missing`), replaced with an invalid one (`invalid`), replaced with the credential's stored expired token (`expired`; without one an invalid one stands in, since ChaosLab can't make an expired one), or replaced with the stored credential of an account without access (`forbidden`; skipped with a reason without one). A request with the valid credential follows. An operation with no stored credential is skipped with a reason. The observation's `sent` says what was actually sent (PROJECT.md section 26, expired and forbidden credentials).
 
 In the runner's path, 5xx Storm, 429 Throttle, Malformed JSON, and Empty Response change only the runner's view (PROJECT.md 10.2); they show that the fault is reproduced, not how the target behaves. Their `path` setting (`runner`, the default, or `dependency`; owners and editors change it as **Injected in** on the scenario) moves them into the target's dependency path instead, through the simulator described below. The runner then sends one faulted request as usual and a recovery request after it, and the simulator applies the fault to the target's calls during the faulted request:
 
@@ -304,7 +305,7 @@ Built (`Backend/Features/TestRuns/Evaluator.cs`): the runner evaluates each comp
 
 The injector's and the simulator's faults have rules with the thresholds decided in PROJECT.md 12.3. Each rule also sends a recovery request's result through the baseline comparison above: a recovery that fails makes the finding Fail, a slow one lowers a Pass to Degraded, and a baseline that did not succeed makes it Inconclusive.
 
-- **Authentication Expiry** (Authentication Failure): 401 or 403 is Pass; a 3xx (redirects are not followed) or another 4xx is Degraded; a 5xx or no response is Fail; a 2xx is Fail with Critical severity.
+- **Authentication Expiry** (Authentication Failure): 401 or 403 is Pass; a 3xx (redirects are not followed) or another 4xx is Degraded; a 5xx or no response is Fail; a 2xx is Fail with Critical severity, and for an account without access its recommendation is to check access on every operation rather than to fail closed on a bad credential.
 - **Slow Drip** (Timeout): the target closing the connection during the slow read is Pass; a body of 64 KB or more delivered in full, or still arriving at the request timeout, is Degraded; a smaller body is Inconclusive; a response with no body is Not Applicable.
 - **Dependency failure**, up to four findings, judged on the first faulted request and the last recovery request:
   - Dependency Failure: an answer with a 2xx, 3xx, 502, 503, or 504 is Pass; any other status is Degraded; no response is Fail.
