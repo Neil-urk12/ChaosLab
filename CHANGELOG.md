@@ -77,6 +77,10 @@ by date.
 
 ### Changed
 
+- The backend logged a warning at startup when `Credentials:Key` was missing or not a
+  base64-encoded 32-byte key, with the command to generate one. Before, the first saved
+  credential failed with only "The request failed" in the web app.
+
 - `make start` and `make dev-be` stopped the pod's backend before starting a local one.
   Both had run the run executor on the same database, so a queued run could be taken by
   the pod's older build, which could not reach targets on `localhost`, and a restart of

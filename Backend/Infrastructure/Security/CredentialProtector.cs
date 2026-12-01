@@ -29,6 +29,8 @@ public sealed class CredentialProtector
             key = null;
     }
 
+    public bool IsConfigured => key is not null;
+
     private byte[] Key => key ?? throw new InvalidOperationException(
         "Credentials:Key must be a base64-encoded 32-byte key (generate one with `openssl rand -base64 32`).");
 

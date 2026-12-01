@@ -58,6 +58,10 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// Saving a credential would otherwise fail later with only a 500 to show for it (NEI-61).
+if (!app.Services.GetRequiredService<CredentialProtector>().IsConfigured)
+    app.Logger.LogWarning("Credentials:Key is not set to a base64-encoded 32-byte key, so target credentials and secret header values cannot be saved or used. Generate one with `openssl rand -base64 32` and set Credentials__Key (Backend/.env.local, or credentials-key in secret.yaml for the pod).");
+
 await using (var scope = app.Services.CreateAsyncScope())
 {
     // On for image installs (compose.yaml), which have no SDK for `make migrate`; off in development. Runs before the

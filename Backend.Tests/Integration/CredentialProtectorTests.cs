@@ -17,6 +17,7 @@ public sealed class CredentialProtectorTests
     public void Missing_or_invalid_key_fails_only_when_a_secret_is_used(string? key)
     {
         var protector = With(key);
+        Assert.False(protector.IsConfigured);
         Assert.Throws<InvalidOperationException>(() => protector.Protect("secret", Guid.NewGuid()));
     }
 
@@ -25,6 +26,7 @@ public sealed class CredentialProtectorTests
     {
         var key = NewKey();
         var owner = Guid.NewGuid();
+        Assert.True(With(key).IsConfigured);
         var cipherText = With(key).Protect("token-1234", owner);
 
         Assert.Equal("token-1234", With(key).TryUnprotect(cipherText, owner));
