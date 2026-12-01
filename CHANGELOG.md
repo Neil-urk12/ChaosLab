@@ -9,6 +9,13 @@ by date.
 
 ### Added
 
+- A demo API in `examples/demo-api/`, a small FastAPI orders service to run a first test
+  against and to take screenshots anyone can reproduce. It had public demo tokens,
+  including an expired one and one without access, and deliberate weak spots: reports
+  answered an account without access, a repeated `Idempotency-Key` crashed with a 500,
+  and quotes had no timeout or fallback for their rates service. Its README listed what a
+  run should find. The website's first-run page and the README pointed to it.
+
 - A stored credential could have two optional extras for Authentication Expiry, set in
   Settings: an expired token or key, and the credential of an account without access to
   the operations. They were encrypted like the credential and shown by their last 4

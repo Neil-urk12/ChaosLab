@@ -182,6 +182,7 @@ chaos/
 │   ├── static/              # Static public assets
 │   ├── package.json         # Frontend dependencies and scripts
 │   └── vite.config.ts       # Vite configuration
+├── examples/demo-api/       # FastAPI demo target with deliberate weak spots, for a first run
 ├── backend-pod.yaml         # Kubernetes/Podman pod definition for dev stack
 ├── secret.yaml.example      # Example secrets for database and credentials
 ├── Makefile                 # Developer automation commands
@@ -335,6 +336,10 @@ cd Frontend
 pnpm install
 pnpm run dev
 ```
+
+#### Demo target
+For a first run without an API of your own, start the bundled demo API and point a project at it. It has a few weak spots
+left in on purpose, so the run has something to find. See [`examples/demo-api/README.md`](examples/demo-api/README.md).
 
 ---
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { repoUrl } from '$lib/site';
 </script>
 
 <h1>First-run setup</h1>
@@ -56,4 +57,14 @@
 	<code>http://localhost:5173</code> from source. If people reach the instance at another address, set
 	<code>BootstrapSetup__PublicUrl</code> (see
 	<a href={resolve('/docs/configuration')}>Configuration</a>).
+</p>
+
+<h2>A first target</h2>
+<p>
+	Without an API of your own to test yet, use the
+	<a href={`${repoUrl}/tree/develop/examples/demo-api`}>demo API</a> in the repository: a small
+	FastAPI orders service with a few weak spots left in on purpose, so a first run has something to
+	find. Run it on your own machine only. ChaosLab in a container can't reach
+	<code>127.0.0.1</code> on your machine, so run ChaosLab from source for it, or use your machine's
+	address as the container sees it.
 </p>
