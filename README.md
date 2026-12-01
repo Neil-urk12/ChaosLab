@@ -310,7 +310,8 @@ an operator responsibility, not public registration.
 6. **Open the Web App**: the image serves it with the API at
    [http://localhost:8080](http://localhost:8080). To work on the frontend with live
    reload, use `make start` instead, which runs a local backend on :5274 for the
-   development server.
+   development server. It stops the pod's backend first, because two backends on one
+   database would both pick up queued runs; `make restart` brings it back.
 
 7. **Tear Down the Stack**:
    ```bash

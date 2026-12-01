@@ -53,7 +53,11 @@ restart: down up
 dev-fe: 
 	cd Frontend && pnpm run dev
 
+# Stops the pod's backend first: both would run the run executor on one database (NEI-22). make restart brings it back.
 dev-be:
+	@if podman ps --format '{{.Names}}' 2>/dev/null | grep -qx '$(POD_NAME)-backend'; then \
+		podman stop $(POD_NAME)-backend >/dev/null && echo "Stopped the pod's backend; make restart brings it back."; \
+	fi
 	cd Backend && dotnet run
 
 # Needs Mobile/.env.local (see Mobile/.env.example). A real phone also needs the backend on the LAN:

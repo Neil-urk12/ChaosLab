@@ -77,6 +77,11 @@ by date.
 
 ### Changed
 
+- `make start` and `make dev-be` stopped the pod's backend before starting a local one.
+  Both had run the run executor on the same database, so a queued run could be taken by
+  the pod's older build, which could not reach targets on `localhost`, and a restart of
+  either backend failed the other's running run.
+
 - A header whose name ended in `Idempotency-Key`, such as `X-Idempotency-Key`, was
   treated as an idempotency key. The runner sent a new key in it on every request, a
   Duplicate Request or 5xx Storm used it for the key it shared or varied, the generator
