@@ -29,7 +29,7 @@ public static class GetEnvironment
 
     public sealed record Target(
         Guid Id, string Name, string BaseUrl, EnvironmentKind Kind, int RequestTimeoutSeconds, bool VerifyTls,
-        string? AuthorizedBy, DateTimeOffset? AuthorizedAt, string? DependencyUrl, string? SimulatorToken);
+        string? AuthorizedBy, DateTimeOffset? AuthorizedAt, string? DependencyUrl, string? SimulatorToken, string? ResetRequest);
 
     // Type and the fields after it come from the spec; InSpec is false for a credential whose scheme was removed.
     public sealed record Scheme(
@@ -57,7 +57,7 @@ public static class GetEnvironment
                 Target = new Target(environment.Id, environment.Name, environment.BaseUrl, environment.Kind,
                     environment.RequestTimeoutSeconds, environment.VerifyTls,
                     environment.AuthorizationConfirmedBy!.DisplayName, environment.AuthorizationConfirmedAt,
-                    environment.DependencyUrl, seesToken ? environment.SimulatorToken : null),
+                    environment.DependencyUrl, seesToken ? environment.SimulatorToken : null, environment.ResetRequest),
                 Profiles = environment.AuthProfiles.Select(profile => new { profile.Name, profile.AuthType, profile.PublicConfig }).ToList(),
                 Headers = environment.Headers.OrderBy(header => header.CreatedAt)
                     .Select(header => new { header.Id, header.Name, header.Value, Secret = header.SecretCipherText != null, header.Hint, header.AppliesTo })

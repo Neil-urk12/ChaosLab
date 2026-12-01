@@ -47,6 +47,7 @@
 	let timeout = $derived(target?.requestTimeoutSeconds ?? 30);
 	let verifyTls = $derived(target?.verifyTls ?? true);
 	let dependencyUrl = $derived(target?.dependencyUrl ?? '');
+	let resetRequest = $derived(target?.resetRequest ?? '');
 	// A new or changed base URL needs a fresh confirmation, so editing the URL clears the box.
 	let authorized = $derived(!!target?.authorizedAt && baseUrl.trim().replace(/\/+$/, '') === target.baseUrl);
 	let targetBusy = $state(false);
@@ -59,7 +60,7 @@
 		targetBusy = true;
 		targetSaved = false;
 		targetError =
-			(await send(api, 'PUT', { baseUrl, kind, requestTimeoutSeconds: Number(timeout), verifyTls, authorized, dependencyUrl })) ?? '';
+			(await send(api, 'PUT', { baseUrl, kind, requestTimeoutSeconds: Number(timeout), verifyTls, authorized, dependencyUrl, resetRequest })) ?? '';
 		if (!targetError) {
 			await invalidateAll();
 			targetSaved = true;
@@ -215,6 +216,16 @@
 							dependency-failure scenario. Anyone with this address can reach the service through ChaosLab, so treat it
 							as a secret. It changes when the dependency URL changes, or when an owner or editor leaves the project or becomes a viewer.
 						{/if}
+					</span>
+				</label>
+
+				<label class="block text-xs text-slate-400">Reset request (optional)
+					<input bind:value={resetRequest} disabled={!canEdit} placeholder="POST /test/reset" class="auth-input mt-2 font-mono" />
+					<span class="mt-2 block text-[11px] text-slate-500">
+						A method and path on the target that puts its test data back. ChaosLab sends it before each run and before each
+						step of a POST, PUT, PATCH or DELETE scenario, so a deleted or already-created record doesn't count as a failure.
+						Headers scoped to this operation are sent with it. If the first reset doesn't answer 2xx, the run stops. Reset
+						data only, not state like a circuit breaker's, or recovery results won't mean much.
 					</span>
 				</label>
 

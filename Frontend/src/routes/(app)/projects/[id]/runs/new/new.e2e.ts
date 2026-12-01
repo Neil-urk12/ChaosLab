@@ -68,6 +68,8 @@ test('starts a run with the chosen scenarios after confirming state-changing one
 
 	const start = page.getByRole('button', { name: 'Start run' });
 	await expect(start).toBeDisabled();
+	// No reset request in this target: the confirmation says what that risks.
+	await expect(page.getByText(/No reset request is set/)).toBeVisible();
 	await page.getByRole('checkbox', { name: /I understand/ }).check();
 	await expect(start).toBeEnabled();
 

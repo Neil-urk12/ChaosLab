@@ -13,7 +13,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Features.TestRuns;
 
 // Background runner (FeaturesFlow 2.16, 2.17). Takes Queued runs oldest first and works through each run's scenario
-// executions, up to the run's concurrency at once, each endpoint's in order (ExecuteRunAsync); a scenario the runner
+// executions, up to the run's concurrency at once, each endpoint's in order, then the writes one at a time
+// (ExecuteRunAsync); with a reset request, the target is reset before the run and before each step of a write. A scenario the runner
 // itself failed is tried again up to the run's runner retries. Each scenario sends an optional baseline request, then
 // the fault. Latency, Timeout / Drop and Duplicate Request are direct requests; 5xx Storm, 429 Throttle, Malformed JSON, Empty Response, Slow Drip and Auth Expiry go
 // through the FaultInjector (PROJECT.md 10). Dependency failure, and those four injector faults when their path is the
@@ -39,7 +40,7 @@ public sealed class RunExecutor(
 
     private sealed record RunConfig(int Concurrency, bool BaselineRequests, int RunnerRetries, TargetConfig Target);
 
-    private sealed record TargetConfig(string BaseUrl, bool VerifyTls, int RequestTimeoutSeconds);
+    private sealed record TargetConfig(string BaseUrl, bool VerifyTls, int RequestTimeoutSeconds, string? ResetRequest = null);
 
     private sealed record Context(Guid RunId, RunConfig Config, ApiEnvironment Environment, List<SchemeInfo> Schemes, JsonElement Document);
 
@@ -265,6 +266,9 @@ public sealed class RunExecutor(
                 execution.Endpoint.Path, execution.Endpoint.Parameters, execution.Endpoint.RequestBodySchema,
                 execution.Endpoint.SecurityRequirements, execution.TestValues, 1))
             .ToListAsync(cancellationToken);
+        // Every scenario starts from the target's test data as the reset leaves it, not as the last run did.
+        if (await ResetAsync(context, cancellationToken) is { } resetFailed)
+            return $"{resetFailed} Nothing else was sent.";
 
         var concurrency = Math.Clamp(config.Concurrency, 1, CreateRun.MaxConcurrency);
         // Side by side, scenarios in the dependency path wait and then run alone: the armed simulator applies its fault to
@@ -273,7 +277,10 @@ public sealed class RunExecutor(
             concurrency > 1 && DependencySimulator.Applies(execution.ScenarioType, execution.Parameters.RootElement);
         // One lane per endpoint, its scenarios in sequence order, since two scenarios on one endpoint at once would count
         // each other's records. With concurrency 1, a single lane keeps the sequence order whatever it is sorted by.
-        var lanes = executions.Where(execution => !Alone(execution))
+        // Writes come last (CreateRun's order) and one at a time: each resets the target, which would pull the data out
+        // from under a scenario beside it, and without a reset two writes would still change each other's data.
+        bool Serial(Execution execution) => Alone(execution) || CreateRun.IsStateChanging(execution.HttpMethod);
+        var lanes = executions.Where(execution => !Serial(execution))
             .GroupBy(execution => concurrency == 1 ? Guid.Empty : execution.EndpointId).ToList();
         await Parallel.ForEachAsync(lanes, new ParallelOptions { MaxDegreeOfParallelism = concurrency, CancellationToken = cancellationToken },
             async (lane, token) =>
@@ -282,10 +289,38 @@ public sealed class RunExecutor(
                     if (!await RunScenarioAsync(context, execution, token))
                         return;
             });
-        foreach (var execution in executions.Where(Alone))
+        foreach (var execution in executions.Where(Serial))
             if (!await RunScenarioAsync(context, execution, cancellationToken))
                 break;
         return null;
+    }
+
+    // Sends the target's reset request with the environment headers that apply to it. Returns why it failed, or null
+    // when it answered 2xx or none is set.
+    private async Task<string?> ResetAsync(Context context, CancellationToken cancellationToken)
+    {
+        var target = context.Config.Target;
+        if (target.ResetRequest is not { } reset)
+            return null;
+        var space = reset.IndexOf(' ');
+        if (TargetClient.Combine(target.BaseUrl, reset[(space + 1)..]) is not { } url)
+            return $"The reset request {reset} does not stay on the target host, so it was not sent.";
+        var (headers, headerError) = TargetClient.GlobalHeaders(context.Environment.Headers, reset, protector);
+        if (headerError is not null)
+            return headerError;
+        // An empty body, like Prepared.Create, so the HTTP handler never re-sends it unseen.
+        var request = new HttpRequestMessage(new HttpMethod(reset[..space]), url) { Content = new ByteArrayContent([]) };
+        foreach (var (name, value, _) in headers)
+            if (!request.Headers.TryAddWithoutValidation(name, value))
+                request.Content.Headers.TryAddWithoutValidation(name, value);
+        using (request)
+        {
+            var probe = await TargetClient.SendAsync(httpClientFactory, request, target.VerifyTls, target.RequestTimeoutSeconds,
+                cancellationToken);
+            return probe.Status is >= 200 and < 300 ? null
+                : probe.Status is { } status ? $"The reset request {reset} answered {status}."
+                : $"The reset request {reset} failed: {probe.Error}";
+        }
     }
 
     // Runs one scenario and stores its status. A runner failure is tried again up to the run's runner retries
@@ -381,11 +416,29 @@ public sealed class RunExecutor(
             return observation;
         }
 
+        // A write resets the target before each step (baseline, fault, recovery), so a DELETE's recovery meets the record
+        // again instead of a 404 its own baseline caused (PROJECT.md 26). The copies of a duplicate, the retries of a storm
+        // and a dependency failure's burst are one step on purpose, and read-backs must see what the fault left, so none
+        // resets in between. A burst is judged on its dependency calls, and a reset mid-outage could reach the breaker.
+        var resets = context.Config.Target.ResetRequest is not null && CreateRun.IsStateChanging(execution.HttpMethod);
+        async Task<string?> ResetStepAsync() => resets ? await ResetAsync(context, cancellationToken) : null;
+        // After the fault, a failed reset may be the fault's own doing: the recovery request goes out anyway, carrying the
+        // failure, so the evaluator still judges whether the target recovered instead of the scenario going unscored.
+        async Task<Dictionary<string, object?>> RecoveryAsync()
+        {
+            var metadata = new Dictionary<string, object?> { ["phase"] = "recovery" };
+            if (await ResetStepAsync() is { } failed)
+                metadata["resetFailed"] = failed;
+            return metadata;
+        }
+
         HttpObservation? baseline = null;
         // Duplicate requests are the scenario's own requests; a baseline would add one more record for the invariant to count.
         if (execution.ScenarioType == ScenarioType.Baseline
             || (context.Config.BaselineRequests && execution.ScenarioType != ScenarioType.DuplicateRequest))
         {
+            if (await ResetStepAsync() is { } resetFailed)
+                return (ScenarioExecutionStatus.Failed, resetFailed);
             baseline = await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
                 new() { ["phase"] = "baseline" }, cancellationToken));
             // An unreachable target means the experiment never ran (PROJECT.md 10.3): skipped, not the target's failure.
@@ -395,6 +448,8 @@ public sealed class RunExecutor(
                 return (ScenarioExecutionStatus.Completed, null);
         }
 
+        if (await ResetStepAsync() is { } faultReset)
+            return (ScenarioExecutionStatus.Failed, faultReset);
         HttpObservation[] faults = [];
         switch (execution.ScenarioType)
         {
@@ -431,7 +486,7 @@ public sealed class RunExecutor(
                     faults = [.. burstFaults];
                 }
                 var recovery = await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                    new() { ["phase"] = "recovery" }, cancellationToken));
+                    await RecoveryAsync(), cancellationToken));
                 // An open breaker turns the next request away too, until it closes: ask again until the target answers
                 // normally, so a breaker is not taken for a target that never recovered, and the next scenario does not
                 // meet it still open. The evaluator judges the last of these requests. A baseline that did not succeed gets
@@ -445,7 +500,7 @@ public sealed class RunExecutor(
                 {
                     await Task.Delay(BreakerPoll, time, cancellationToken);
                     recovery = await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                        new() { ["phase"] = "recovery" }, cancellationToken));
+                        await RecoveryAsync(), cancellationToken));
                 }
                 break;
             case ScenarioType.Latency:
@@ -463,7 +518,7 @@ public sealed class RunExecutor(
                 // The runner ended that request itself, so it shows nothing about the target. A normal request
                 // afterwards is the evidence: did the target get over the abandoned one?
                 await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                    new() { ["phase"] = "recovery" }, cancellationToken));
+                    await RecoveryAsync(), cancellationToken));
                 break;
             case ScenarioType.DuplicateRequest:
                 var copies = parameters.GetProperty("copies").GetInt32();
@@ -527,7 +582,7 @@ public sealed class RunExecutor(
                     await Task.Delay(TimeSpan.FromSeconds(Math.Min(retryAfter, context.Config.Target.RequestTimeoutSeconds)),
                         time, cancellationToken);
                 await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                    new() { ["phase"] = "recovery" }, cancellationToken));
+                    await RecoveryAsync(), cancellationToken));
                 break;
             case ScenarioType.MalformedJson or ScenarioType.EmptyResponse:
                 // The target is not affected by what happens to its answer afterwards, so there is nothing to recover from.
@@ -538,7 +593,7 @@ public sealed class RunExecutor(
                 faults = [await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
                     new() { ["phase"] = "fault" }, cancellationToken, inject: true))];
                 await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                    new() { ["phase"] = "recovery" }, cancellationToken));
+                    await RecoveryAsync(), cancellationToken));
                 break;
             case ScenarioType.AuthExpiry:
                 // A request-side fault: the target itself has to reject it, so its answer is recorded as it came.
@@ -556,7 +611,7 @@ public sealed class RunExecutor(
                 faults = [await RecordAsync(SendAsync(context, execution, altered, altered.Create(), ++attempt, null,
                     new() { ["phase"] = "fault", ["credential"] = credential, ["sent"] = sent }, cancellationToken))];
                 await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                    new() { ["phase"] = "recovery" }, cancellationToken));
+                    await RecoveryAsync(), cancellationToken));
                 break;
         }
         // The baseline's rule, for scenarios without one: no request reached the target, so the experiment never ran.

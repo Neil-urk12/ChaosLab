@@ -14,10 +14,10 @@ namespace Backend.Features.Environments;
 // test it, and that it is not production; the confirmation is recorded again whenever the base URL changes.
 public static class SaveTarget
 {
-    // DependencyUrl is optional; leaving it out or empty clears it.
+    // DependencyUrl and ResetRequest are optional; leaving one out or empty clears it.
     public sealed record Request(
         string? BaseUrl, EnvironmentKind? Kind, int? RequestTimeoutSeconds, bool? VerifyTls, bool Authorized,
-        string? DependencyUrl = null);
+        string? DependencyUrl = null, string? ResetRequest = null);
 
     public static async Task<Results<NoContent, ValidationProblem, NotFound, ForbidHttpResult, Conflict<string>>> Handle(
         Guid id, Request request, ClaimsPrincipal principal, ApplicationDbContext db, TimeProvider time,
@@ -42,6 +42,10 @@ public static class SaveTarget
         if (!string.IsNullOrWhiteSpace(request.DependencyUrl)
             && TargetClient.ValidateBaseUrl(request.DependencyUrl, out dependencyUrl) is { } dependencyError)
             errors["dependencyUrl"] = [dependencyError];
+        var reset = string.IsNullOrWhiteSpace(request.ResetRequest) ? null : request.ResetRequest.Trim();
+        if (reset is not null && (!AddHeader.Operation().IsMatch(reset)
+            || url is not null && TargetClient.Combine(url.OriginalString, reset[(reset.IndexOf(' ') + 1)..]) is null))
+            errors["resetRequest"] = ["Enter a method and a path on the target, like POST /test/reset."];
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
@@ -88,6 +92,7 @@ public static class SaveTarget
         if (dependency != environment.DependencyUrl)
             environment.SimulatorToken = dependency is null ? null : DependencySimulator.NewToken();
         environment.DependencyUrl = dependency;
+        environment.ResetRequest = reset;
         environment.UpdatedAt = now;
 
         try

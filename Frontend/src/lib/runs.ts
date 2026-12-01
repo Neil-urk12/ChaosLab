@@ -124,7 +124,8 @@ const evidenceLabels: Record<string, string> = {
 	credential: 'Credential',
 	sent: 'Credential sent',
 	dependency: 'Dependency',
-	invariant: 'Invariant'
+	invariant: 'Invariant',
+	resetFailed: 'Reset before this request'
 };
 const shownApart = new Set(['phase', 'headers', 'body', 'clientHeaders', 'clientBody', 'dependencyCalls']);
 

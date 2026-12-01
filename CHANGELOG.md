@@ -9,6 +9,17 @@ by date.
 
 ### Added
 
+- A target could have a reset request, a method and a path such as `POST /test/reset`,
+  set in Settings. The runner sent it before each run and before each step of a POST,
+  PUT, PATCH or DELETE scenario, so a DELETE no longer found its record already removed
+  by its own baseline, and a write to a unique field was no longer refused the second
+  time. Both had been reported as target failures. The copies of a Duplicate Request, the
+  retries of a 5xx Storm and the requests of a Dependency failure burst counted as one
+  step. A failed reset before the run stopped the run, and one before the baseline or the
+  fault failed that scenario. After the fault, the recovery request was sent and judged
+  anyway, and its evidence showed the failed reset. The run setup said whether a reset
+  request was set.
+
 - The SuperAdmin could manage accounts from the workspace Team page. It listed every
   account with its status, and let the SuperAdmin edit a name or email, reset the
   password to a new temporary one, disable or enable an account, and delete it. A reset,
@@ -33,6 +44,9 @@ by date.
 
 ### Changed
 
+- Scenarios on POST, PUT, PATCH and DELETE operations ran after all other scenarios, with
+  DELETE last, and one at a time whatever the run's concurrency. Before, they ran in path
+  order beside the reads, so a DELETE could remove the record a later read needed.
 - Ticked checkboxes showed their accent fill again. The field background had hidden it, so
   a ticked box looked empty in light mode: the target authorization box in settings, and
   the selection boxes on the new run, run history, and findings pages.

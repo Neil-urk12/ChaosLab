@@ -91,6 +91,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.BaseUrl).HasMaxLength(2048);
             entity.Property(x => x.DependencyUrl).HasMaxLength(2048);
             entity.Property(x => x.SimulatorToken).HasMaxLength(64);
+            entity.Property(x => x.ResetRequest).HasMaxLength(1100);
             entity.HasIndex(x => x.SimulatorToken).IsUnique();
             entity.HasOne(x => x.Project).WithMany(x => x.Environments)
                 .HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);

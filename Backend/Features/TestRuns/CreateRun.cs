@@ -69,6 +69,10 @@ public static class CreateRun
                 scenario.Parameters, scenario.Invariants, scenario.Endpoint.TestValues
             })
             .ToListAsync(cancellationToken);
+        // Reads first, then writes, DELETE last, so a write can't change the data a later read depends on (PROJECT.md 26).
+        // In memory so it uses the runner's own IsStateChanging; OrderBy is stable, so the query's order holds within each.
+        scenarios = scenarios.OrderBy(scenario => !IsStateChanging(scenario.HttpMethod) ? 0 : scenario.HttpMethod == "DELETE" ? 2 : 1)
+            .ToList();
         if (scenarios.Count != ids.Count)
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -108,7 +112,7 @@ public static class CreateRun
                 target = new
                 {
                     environment.Name, environment.BaseUrl, Kind = environment.Kind.ToString(), environment.VerifyTls,
-                    environment.RequestTimeoutSeconds
+                    environment.RequestTimeoutSeconds, environment.ResetRequest
                 },
                 endpointIds = scenarios.Select(scenario => scenario.EndpointId).Distinct(),
                 scenarioIds = scenarios.Select(scenario => scenario.Id)

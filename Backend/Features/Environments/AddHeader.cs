@@ -81,6 +81,7 @@ public static partial class AddHeader
     [GeneratedRegex(@"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")]
     private static partial Regex Token();
 
+    // Also the form of the target's reset request (SaveTarget).
     [GeneratedRegex(@"^(GET|PUT|POST|DELETE|OPTIONS|HEAD|PATCH|TRACE) /\S{0,1023}$")]
-    private static partial Regex Operation();
+    internal static partial Regex Operation();
 }

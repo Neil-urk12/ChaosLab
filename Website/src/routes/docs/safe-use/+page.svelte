@@ -27,6 +27,14 @@
 	</li>
 	<li>Use test data and non-production credentials only.</li>
 	<li>
+		These scenarios run after the others, one at a time, with <code>DELETE</code> last. Give the
+		target a <strong>reset request</strong> in Settings, such as <code>POST /test/reset</code>, that
+		puts its test data back. ChaosLab sends it before each run and before each step of those
+		scenarios. Without one, a <code>DELETE</code>'s second request finds the record already gone, a
+		write to a unique field is refused the second time, and both look like target failures. Records
+		the run creates also stay behind.
+	</li>
+	<li>
 		ChaosLab keeps the headers and the first 16 KB of the body of every response it receives, and
 		every member of the project can open them from a run's failure timeline. It removes cookies and
 		your target credentials of 8 characters or more before storing them, but nothing else, so any personal data or tokens

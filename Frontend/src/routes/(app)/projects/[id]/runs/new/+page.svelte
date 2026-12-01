@@ -428,6 +428,14 @@
 								</li>
 							{/each}
 						</ul>
+						<p class="text-xs text-slate-400">
+							They run after the other scenarios, one at a time.
+							{#if preflight?.target?.resetRequest}
+								The target is reset with <code class="text-slate-200">{preflight.target.resetRequest}</code> before the run and before each of their steps.
+							{:else}
+								No reset request is set, so a DELETE or a write to a unique field can fail on its own second request and look like a target failure. Set one in Settings.
+							{/if}
+						</p>
 						<label class="flex cursor-pointer gap-3 rounded-md border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-100">
 							<input type="checkbox" bind:checked={confirmed} class="{checkboxClass} mt-0.5" />
 							<span><strong>I understand.</strong> This target uses test data only and these records can be created.</span>

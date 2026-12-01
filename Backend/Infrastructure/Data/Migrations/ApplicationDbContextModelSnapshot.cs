@@ -128,6 +128,10 @@ namespace Backend.Infrastructure.Data.Migrations
                     b.Property<int>("RequestTimeoutSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ResetRequest")
+                        .HasMaxLength(1100)
+                        .HasColumnType("character varying(1100)");
+
                     b.Property<string>("SimulatorToken")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

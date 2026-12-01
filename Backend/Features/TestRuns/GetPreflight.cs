@@ -19,7 +19,7 @@ public static class GetPreflight
         Target? Target, Reachability? Reachability, List<CredentialCheck> Credentials, Spec? Spec,
         string ScoringVersion, List<string> Blockers);
 
-    public sealed record Target(string Name, string BaseUrl, EnvironmentKind Kind, bool Authorized);
+    public sealed record Target(string Name, string BaseUrl, EnvironmentKind Kind, bool Authorized, string? ResetRequest);
 
     public sealed record Reachability(bool Reachable, int? Status, string? Error, long ElapsedMs);
 
@@ -67,7 +67,7 @@ public static class GetPreflight
 
         return TypedResults.Ok(new Response(
             environment is null ? null : new Target(environment.Name, environment.BaseUrl, environment.Kind,
-                environment.AuthorizationConfirmedAt is not null),
+                environment.AuthorizationConfirmedAt is not null, environment.ResetRequest),
             reachability, credentials, spec, CreateRun.ScoringVersion,
             Blockers(environment, reachability, spec is not null, included.Count > 0)));
     }

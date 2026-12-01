@@ -209,6 +209,8 @@ export type TargetSettings = {
 	dependencyUrl: string | null;
 	// Owners and editors only: the key in the simulator route's path.
 	simulatorToken: string | null;
+	// "METHOD /path" that resets the target's test data before a run and before each step of a write.
+	resetRequest: string | null;
 };
 
 export type Credential = {
@@ -275,7 +277,7 @@ export type RunHistoryPage = {
 
 // GET /projects/{id}/runs/preflight. Blockers stop a run from being created; credential problems are warnings.
 export type RunPreflight = {
-	target: { name: string; baseUrl: string; kind: EnvironmentKind; authorized: boolean } | null;
+	target: { name: string; baseUrl: string; kind: EnvironmentKind; authorized: boolean; resetRequest: string | null } | null;
 	reachability: { reachable: boolean; status: number | null; error: string | null; elapsedMs: number } | null;
 	credentials: { scheme: string; configured: boolean; valid: boolean | null; validation: string | null; validatedAt: string | null }[];
 	spec: { openApiVersion: string; operationCount: number; neverTestCount: number } | null;

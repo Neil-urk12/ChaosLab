@@ -21,6 +21,9 @@ public class ApiEnvironment
     // The simulator route's key: random, set with the dependency URL and replaced whenever it changes or an owner or
     // editor leaves, so a link someone once saw stops working. Null without a dependency URL.
     public string? SimulatorToken { get; set; }
+    // "METHOD /path" on the target that puts its test data back, sent before a run and before each step of a
+    // state-changing scenario (PROJECT.md 26, stateful endpoints). Null: the target is not reset.
+    public string? ResetRequest { get; set; }
     // Who confirmed they own or may test this target (and that it is not production), and when.
     public Guid? AuthorizationConfirmedById { get; set; }
     public DateTimeOffset? AuthorizationConfirmedAt { get; set; }
