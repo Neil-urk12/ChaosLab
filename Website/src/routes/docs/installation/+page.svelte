@@ -132,16 +132,13 @@
 	</li>
 	<li>
 		Build the backend image and start the pod. It runs PostgreSQL on <code>127.0.0.1:5432</code> and a
-		backend container on <code>127.0.0.1:8080</code>:
+		backend container on <code>127.0.0.1:8080</code>, which creates the database schema when it starts:
 		<CodeBlock code="make build && make up" />
 	</li>
 	<li>
-		Create the database schema, then restart the pod so its backend starts against it:
-		<CodeBlock code="make migrate && make restart" />
-	</li>
-	<li>
-		Install the frontend's packages and start the local backend (<code>:5274</code>) and frontend
-		(<code>:5173</code>):
+		Wait until <code>make logs-backend</code> shows <em>Application started</em>, then install the
+		frontend's packages and start the local backend (<code>:5274</code>) and frontend
+		(<code>:5173</code>). The local backend does not migrate the database itself:
 		<CodeBlock code="(cd Frontend && pnpm install) && make start" />
 	</li>
 	<li>

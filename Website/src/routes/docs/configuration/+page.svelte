@@ -40,7 +40,7 @@
 	<dt><code>Database__MigrateOnStartup</code></dt>
 	<dd>
 		<code>true</code> applies pending database migrations when the backend starts. On in
-		<code>compose.yaml</code>; off from source, where <code>make migrate</code> applies them.
+		<code>compose.yaml</code> and the pod; off from source, where <code>make migrate</code> applies them.
 	</dd>
 
 	<dt><code>ASPNETCORE_ENVIRONMENT</code></dt>

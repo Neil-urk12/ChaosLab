@@ -57,9 +57,9 @@ docker compose up -d`}
 <h3>Upgrade</h3>
 <ol>
 	<li>
-		Stop <code>make start</code>, then pull the new code, rebuild the backend image, apply new
-		migrations and restart the pod:
-		<CodeBlock code={'git pull\nmake build && make migrate && make restart'} />
+		Stop <code>make start</code>, then pull the new code, rebuild the backend image and restart the pod.
+		Its backend applies new migrations when it starts:
+		<CodeBlock code={'git pull\nmake build && make restart'} />
 	</li>
 	<li>
 		Update the frontend's packages and start again:

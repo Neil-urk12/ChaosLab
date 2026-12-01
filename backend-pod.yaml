@@ -58,6 +58,9 @@ spec:
           value: Development
         - name: ASPNETCORE_HTTP_PORTS
           value: "8080"
+        # Applies the image's pending migrations on start, as compose.yaml does, so make up works on a fresh clone.
+        - name: Database__MigrateOnStartup
+          value: "true"
         - name: ConnectionStrings__DefaultConnection
           valueFrom:
             secretKeyRef:

@@ -64,7 +64,7 @@ if (!app.Services.GetRequiredService<CredentialProtector>().IsConfigured)
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    // On for image installs (compose.yaml), which have no SDK for `make migrate`; off in development. Runs before the
+    // On for image installs (compose.yaml) and the dev pod, which have no SDK for `make migrate`; off for the local backend. Runs before the
     // run executor starts with the host.
     if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
         await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();

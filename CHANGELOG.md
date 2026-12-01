@@ -81,6 +81,11 @@ by date.
 
 ### Changed
 
+- The dev pod's backend applied pending database migrations at startup, as
+  `compose.yaml` already did, so `make up` was enough on a fresh clone. Before, the
+  backend restarted in a loop until `make migrate` and `make restart` were run, which
+  needed the .NET SDK, `dotnet-ef` and `Backend/.env.local`.
+
 - The backend logged a warning at startup when `Credentials:Key` was missing or not a
   base64-encoded 32-byte key, with the command to generate one. Before, the first saved
   credential failed with only "The request failed" in the web app.

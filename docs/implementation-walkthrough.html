@@ -2233,7 +2233,7 @@ public sealed class ReportStorage(IConfiguration configuration, IHostEnvironment
       <ul>
         <li><strong>License: AGPL-3.0</strong>, so a hosted copy must publish its changes. MIT/Apache-2.0 were rejected because they allow reselling as a hosted service; BSL/FSL/ELv2 were rejected because they aren't OSI open source.</li>
         <li><strong>Distribution</strong>: one release image (backend plus built frontend) and a root <code>compose.yaml</code> with PostgreSQL, or <code>make up</code> from source.</li>
-        <li><strong>Migrations at startup</strong> when <code>Database__MigrateOnStartup=true</code>, so an image install needs no SDK. This is off in development, where <code>make migrate</code> stays.</li>
+        <li><strong>Migrations at startup</strong> when <code>Database__MigrateOnStartup=true</code>, so an image install needs no SDK. This is on in the dev pod too, and off for the local backend, where <code>make migrate</code> stays.</li>
         <li><strong>One origin.</strong> The frontend is built with <code>adapter-static</code> and served by the backend with an <code>index.html</code> fallback, so the cookie works without a proxy.</li>
         <li><strong>A separate public site</strong> (<code>Website/</code>) rather than a route in the app, so instances never serve marketing.</li>
       </ul>
@@ -2245,7 +2245,7 @@ public sealed class ReportStorage(IConfiguration configuration, IHostEnvironment
         <script type="text/x-code" data-file="Backend/Program.cs" data-start="61" data-hl="65-66,131">
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    // On for image installs (compose.yaml), which have no SDK for `make migrate`; off in development. Runs before the
+    // On for image installs (compose.yaml) and the dev pod, which have no SDK for `make migrate`; off for the local backend. Runs before the
     // run executor starts with the host.
     if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
         await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();

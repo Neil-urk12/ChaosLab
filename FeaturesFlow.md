@@ -88,7 +88,7 @@ Decided (PROJECT.md 26, 21 November 2026). Built: the AGPL-3.0 `LICENSE`; the pu
 **Image installation**
 
 1. Create `.env` with a generated `CREDENTIALS_KEY` (base64, 32 bytes) and `POSTGRES_PASSWORD`, by one documented command (a PowerShell variant for Windows) or by the install script. No secret is hardcoded.
-2. Start the stack. The backend applies pending migrations at startup (`Database__MigrateOnStartup=true` in `compose.yaml`; off in development).
+2. Start the stack. The backend applies pending migrations at startup (`Database__MigrateOnStartup=true` in `compose.yaml` and the dev pod; off for the local backend).
 3. The backend serves the frontend as a single-page app on one origin (port 8080); every path outside `/api` falls back to `index.html`. The setup link's base URL defaults to `http://localhost:8080`.
 4. Read the setup link from the backend's logs and continue with first-run setup (2.1).
 5. Upgrading: pull the new image and restart; migrations apply on start.

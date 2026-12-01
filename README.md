@@ -286,34 +286,32 @@ an operator responsibility, not public registration.
    ```bash
    make build
    ```
-2. **Start the Pod Stack** (PostgreSQL + Backend API):
+2. **Start the Pod Stack** (PostgreSQL + Backend API). The backend applies the image's
+   pending database migrations when it starts, so after pulling new migrations, run
+   `make build` and `make restart`:
    ```bash
    make up
    ```
-3. **Apply the Database Migrations** (first start, and after pulling new migrations).
-   The backend exits at startup until the schema exists, so restart it afterwards.
-   This needs `Backend/.env.local` (see Environment Configuration) and `dotnet-ef`:
-   ```bash
-   make migrate
-   make restart
-   ```
-4. **Check Running Containers**:
+3. **Check Running Containers**:
    ```bash
    make ps
    ```
-5. **Follow Logs**:
+4. **Follow Logs**:
    ```bash
    make logs          # All containers
    make logs-backend  # Backend only
    make logs-db       # Postgres only
    ```
-6. **Open the Web App**: the image serves it with the API at
+5. **Open the Web App**: the image serves it with the API at
    [http://localhost:8080](http://localhost:8080). To work on the frontend with live
    reload, use `make start` instead, which runs a local backend on :5274 for the
    development server. It stops the pod's backend first, because two backends on one
-   database would both pick up queued runs; `make restart` brings it back.
+   database would both pick up queued runs; `make restart` brings it back. The local
+   backend does not migrate the database, so wait until `make logs-backend` shows
+   "Application started" first, and run `make migrate` when your code has migrations the
+   image doesn't (this needs `Backend/.env.local` and `dotnet-ef`).
 
-7. **Tear Down the Stack**:
+6. **Tear Down the Stack**:
    ```bash
    make down
    ```
