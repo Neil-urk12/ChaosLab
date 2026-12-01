@@ -9,6 +9,11 @@ by date.
 
 ### Added
 
+- Owners and editors could replace a project's dependency simulator token from Settings,
+  for a token that leaked outside ChaosLab. Before, the only way was to change the
+  dependency URL and change it back. Calls to the old address stopped working until the
+  target was pointed at the new one, and the website's safe-use page said so.
+
 - A target could have a reset request, a method and a path such as `POST /test/reset`,
   set in Settings. The runner sent it before each run and before each step of a POST,
   PUT, PATCH or DELETE scenario, so a DELETE no longer found its record already removed
@@ -74,6 +79,9 @@ by date.
 - Ticked checkboxes showed their accent fill again. The field background had hidden it, so
   a ticked box looked empty in light mode: the target authorization box in settings, and
   the selection boxes on the new run, run history, and findings pages.
+- Unsaved edits in the Target API settings form survived replacing the simulator token,
+  changing credentials, and changing global headers. Before, reloading the settings after
+  any of those actions reset the target inputs to their saved values.
 
 ### Removed
 

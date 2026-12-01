@@ -54,7 +54,8 @@
 	</li>
 	<li>
 		The dependency simulator's address reaches your dependency through ChaosLab. Share it only with
-		the target it is configured for.
+		the target it is configured for. If it leaks, choose Replace token in the project's settings,
+		then point the target at the new address.
 	</li>
 </ul>
 

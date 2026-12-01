@@ -8,6 +8,7 @@ public static class EnvironmentEndpoints
         environment.MapGet("/", GetEnvironment.Handle);
         environment.MapPut("/", SaveTarget.Handle);
         environment.MapPost("/check", CheckConnection.Handle);
+        environment.MapPost("/simulator-token", ReplaceSimulatorToken.Handle);
         environment.MapPut("/credentials/{scheme}", SaveCredential.Handle);
         environment.MapDelete("/credentials/{scheme}", RemoveCredential.Handle);
         environment.MapPost("/credentials/{scheme}/validate", ValidateCredential.Handle);

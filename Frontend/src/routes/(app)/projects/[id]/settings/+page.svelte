@@ -42,14 +42,25 @@
 		['Staging', 'Staging'],
 		['ProductionMirror', 'Production mirror']
 	];
-	let baseUrl = $derived(target?.baseUrl ?? settings.specServers.find((s) => /^https?:/.test(s)) ?? '');
-	let kind = $derived<EnvironmentKind>(target?.kind ?? 'Test');
-	let timeout = $derived(target?.requestTimeoutSeconds ?? 30);
-	let verifyTls = $derived(target?.verifyTls ?? true);
-	let dependencyUrl = $derived(target?.dependencyUrl ?? '');
-	let resetRequest = $derived(target?.resetRequest ?? '');
+	// Derive from saved primitives so reloading the settings (e.g. replacing the token or saving
+	// credentials or headers) keeps unsaved target edits when the saved target fields did not change.
+	const savedBaseUrl = $derived(target?.baseUrl ?? settings.specServers.find((s) => /^https?:/.test(s)) ?? '');
+	const savedKind = $derived<EnvironmentKind>(target?.kind ?? 'Test');
+	const savedTimeout = $derived(target?.requestTimeoutSeconds ?? 30);
+	const savedVerifyTls = $derived(target?.verifyTls ?? true);
+	const savedDependencyUrl = $derived(target?.dependencyUrl ?? '');
+	const savedResetRequest = $derived(target?.resetRequest ?? '');
+	const savedAuthorized = $derived(!!target?.authorizedAt);
+	const savedTargetUrl = $derived(target?.baseUrl);
+
+	let baseUrl = $derived(savedBaseUrl);
+	let kind = $derived<EnvironmentKind>(savedKind);
+	let timeout = $derived(savedTimeout);
+	let verifyTls = $derived(savedVerifyTls);
+	let dependencyUrl = $derived(savedDependencyUrl);
+	let resetRequest = $derived(savedResetRequest);
 	// A new or changed base URL needs a fresh confirmation, so editing the URL clears the box.
-	let authorized = $derived(!!target?.authorizedAt && baseUrl.trim().replace(/\/+$/, '') === target.baseUrl);
+	let authorized = $derived(savedAuthorized && baseUrl.trim().replace(/\/+$/, '') === savedTargetUrl);
 	let targetBusy = $state(false);
 	let targetError = $state('');
 	let targetSaved = $state(false);
@@ -59,9 +70,11 @@
 	async function saveTarget() {
 		targetBusy = true;
 		targetSaved = false;
+		tokenError = '';
 		targetError =
 			(await send(api, 'PUT', { baseUrl, kind, requestTimeoutSeconds: Number(timeout), verifyTls, authorized, dependencyUrl, resetRequest })) ?? '';
 		if (!targetError) {
+			tokenReplaced = false;
 			await invalidateAll();
 			targetSaved = true;
 		}
@@ -84,6 +97,22 @@
 		} finally {
 			checking = false;
 		}
+	}
+
+	let tokenBusy = $state(false);
+	let tokenError = $state('');
+	let tokenReplaced = $state(false);
+	async function replaceToken() {
+		if (!confirm('Replace the simulator token? Calls to the old address stop working until your API is pointed at the new one.')) return;
+		tokenBusy = true;
+		tokenError = '';
+		tokenReplaced = false;
+		tokenError = (await send(`${api}/simulator-token`, 'POST')) ?? '';
+		if (!tokenError) {
+			await invalidateAll();
+			tokenReplaced = true;
+		}
+		tokenBusy = false;
 	}
 
 	// ---- Credentials ----
@@ -214,10 +243,24 @@
 							<code class="rounded bg-line-faint px-1 break-all text-slate-300 select-all">/api/simulator/{target.simulatorToken}</code>
 							on the ChaosLab backend's address. ChaosLab forwards those calls to the URL above and cuts them during a
 							dependency-failure scenario. Anyone with this address can reach the service through ChaosLab, so treat it
-							as a secret. It changes when the dependency URL changes, or when an owner or editor leaves the project or becomes a viewer.
+							as a secret. It changes when the dependency URL changes, when an owner or editor leaves the project or becomes a viewer, or when someone replaces it below.
 						{/if}
 					</span>
 				</label>
+				{#if target?.simulatorToken && canEdit}
+					<div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+						<button type="button" onclick={replaceToken} disabled={tokenBusy} class="flex h-8 items-center gap-2 rounded-md border border-line-strong px-3 text-xs text-slate-200 hover:bg-line-faint disabled:opacity-60">
+							{@render svg(icon.refresh)}{tokenBusy ? 'Replacing…' : 'Replace token'}
+						</button>
+						{#if tokenError}
+							<span class="text-rose-300" role="alert">{tokenError}</span>
+						{:else if tokenReplaced}
+							<span class="text-emerald-300" role="status">Token replaced. Update your API's setting to the new address.</span>
+						{:else}
+							<span>Use this if the address leaked. Your API must then be pointed at the new address.</span>
+						{/if}
+					</div>
+				{/if}
 
 				<label class="block text-xs text-slate-400">Reset request (optional)
 					<input bind:value={resetRequest} disabled={!canEdit} placeholder="POST /test/reset" class="auth-input mt-2 font-mono" />
@@ -234,7 +277,7 @@
 					<span>
 						<span class="block text-[13px]">I own this API or have explicit authorization to test it</span>
 						<span class="mt-1 block text-[11px] text-slate-500">
-							and it is not a production environment. Required before saving a target.{#if target?.authorizedBy && target.authorizedAt && authorized}
+							and it is not a production environment. Required before saving a target. {#if target?.authorizedBy && target.authorizedAt && authorized}
 								Confirmed by {target.authorizedBy} on {dateTime(target.authorizedAt)}.{/if}
 						</span>
 					</span>

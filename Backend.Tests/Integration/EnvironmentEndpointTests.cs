@@ -94,6 +94,10 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(url, Target("https://api.test/v1"))).StatusCode);
         var cleared = (await client.GetFromJsonAsync<GetEnvironment.Response>(url, Json))!.Target!;
         Assert.Equal((null, null), (cleared.DependencyUrl, cleared.SimulatorToken));
+        // Without a dependency there is no token to replace.
+        var replace = await client.PostAsync($"{url}/simulator-token", null);
+        Assert.Equal(HttpStatusCode.Conflict, replace.StatusCode);
+        Assert.Contains(ReplaceSimulatorToken.NoToken, await replace.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -130,7 +134,14 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync($"{members}/{priya.Id}", new { role = "Editor" })).StatusCode);
         Assert.Equal(demoted, await TokenAsync());
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{members}/{priya.Id}")).StatusCode);
-        Assert.NotEqual(demoted, await TokenAsync());
+        var removed = await TokenAsync();
+        Assert.NotEqual(demoted, removed);
+
+        // An owner or editor can replace it on demand, for a token that leaked outside ChaosLab.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"{url}/simulator-token", null)).StatusCode);
+        var replaced = await TokenAsync();
+        Assert.Matches("^[0-9a-f]{64}$", replaced);
+        Assert.NotEqual(removed, replaced);
 
         // A viewer sees the dependency but not the token.
         var adminId = (await db.Users.AsNoTracking().SingleAsync(user => user.UserName == admin.Username)).Id;
@@ -138,6 +149,8 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, ProjectRole.Viewer));
         var viewed = (await client.GetFromJsonAsync<GetEnvironment.Response>(url, Json))!.Target!;
         Assert.Equal(("https://ledger.test", null), (viewed.DependencyUrl, viewed.SimulatorToken));
+        // ...and can't replace it.
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"{url}/simulator-token", null)).StatusCode);
     }
 
     [Fact]

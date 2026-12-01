@@ -1,0 +1,128 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const origin = 'http://localhost:4173';
+
+const oldToken = 'a'.repeat(64);
+const newToken = 'b'.repeat(64);
+
+async function mockSettings(page: Page) {
+	let token = oldToken;
+	const headers: { id: string; name: string; value: string | null; secret: boolean; hint: string | null; appliesTo: string[] }[] = [];
+
+	await page.route('**/api/auth/me', (route) => route.fulfill({
+		json: { id: 'maya', userName: 'maya', displayName: 'Maya Chen', email: null, mustChangePassword: false, roles: [] }
+	}));
+	await page.route('**/api/projects/overview', (route) => route.fulfill({
+		json: {
+			projectCount: 1, endpointCount: 0, runsLast7Days: 0, runsPrevious7Days: 0, averageScore: null, previousAverageScore: null,
+			scoredRunsLast30Days: 0, failedFindingCount: 0, scoreTrend: [], findings: [], recentRuns: [], recentProjects: []
+		}
+	}));
+	await page.route(/\/api\/projects\/a$/, (route) => route.fulfill({
+		json: {
+			id: 'a', name: 'Payment Gateway', description: null, defaultEnvironment: null, endpointCount: 0, scenarioCount: 0,
+			completedRunCount: 0, failedFindingCount: 0, latest: null, spec: null,
+			members: [{ userId: 'maya', displayName: 'Maya Chen', role: 'Owner' }], findings: [], recentRuns: []
+		}
+	}));
+	await page.route(/\/api\/projects\/a\/environment$/, (route) => route.fulfill({
+		json: {
+			target: {
+				id: 'env-1',
+				name: 'Test',
+				baseUrl: 'https://api.example.test/v1',
+				kind: 'Test',
+				requestTimeoutSeconds: 30,
+				verifyTls: true,
+				authorizedBy: 'Maya Chen',
+				authorizedAt: '2026-11-30T08:00:00Z',
+				dependencyUrl: 'https://payments.example.test',
+				simulatorToken: token,
+				resetRequest: 'POST /test/reset'
+			},
+			specServers: [],
+			schemes: [],
+			headers
+		}
+	}));
+	await page.route(/\/api\/projects\/a\/environment\/headers$/, (route) => {
+		const body = route.request().postDataJSON();
+		headers.push({ id: 'h-1', name: body.name, value: body.value, secret: false, hint: null, appliesTo: body.appliesTo });
+		return route.fulfill({ status: 204 });
+	});
+
+	return {
+		setToken: (next: string) => {
+			token = next;
+		}
+	};
+}
+
+test('replacing the simulator token and adding a header preserve unsaved target edits', async ({ page }) => {
+	const state = await mockSettings(page);
+	await page.route(/\/api\/projects\/a\/environment\/simulator-token$/, (route) => {
+		state.setToken(newToken);
+		return route.fulfill({ status: 204 });
+	});
+
+	await page.goto(`${origin}/projects/a/settings`);
+
+	const replaceRow = page.getByRole('button', { name: 'Replace token' }).locator('..');
+	await expect(replaceRow).toContainText('Use this if the address leaked. Your API must then be pointed at the new address.');
+	await expect(page.locator('code')).toHaveText(`/api/simulator/${oldToken}`);
+	await expect(page.locator('#target')).toContainText('Required before saving a target. Confirmed by Maya Chen');
+
+	// Edit every target field without saving, including re-confirming authorization after changing Base URL.
+	await page.getByLabel('Base URL').fill('https://staging-api.example.test/v2');
+	await page.getByLabel('Environment label').selectOption('Staging');
+	await page.getByLabel('Request timeout budget (s)').fill('45');
+	await page.getByRole('switch', { name: 'Verify TLS certificates' }).click();
+	await page.getByLabel('Dependency URL (optional)').fill('https://payments-v2.example.test');
+	await page.getByLabel('Reset request (optional)').fill('POST /test/seed');
+	const authorizedBox = page.getByLabel(/I own this API or have explicit authorization to test it/);
+	await expect(authorizedBox).not.toBeChecked();
+	await authorizedBox.check();
+
+	page.on('dialog', (dialog) => dialog.accept());
+	await page.getByRole('button', { name: 'Replace token' }).click();
+
+	await expect(replaceRow.getByRole('status')).toHaveText("Token replaced. Update your API's setting to the new address.");
+	await expect(page.locator('code')).toHaveText(`/api/simulator/${newToken}`);
+
+	// Unsaved target edits survive invalidateAll() from replaceToken.
+	await expect(page.getByLabel('Base URL')).toHaveValue('https://staging-api.example.test/v2');
+	await expect(page.getByLabel('Environment label')).toHaveValue('Staging');
+	await expect(page.getByLabel('Request timeout budget (s)')).toHaveValue('45');
+	await expect(page.getByRole('switch', { name: 'Verify TLS certificates' })).toHaveAttribute('aria-checked', 'false');
+	await expect(page.getByLabel('Dependency URL (optional)')).toHaveValue('https://payments-v2.example.test');
+	await expect(page.getByLabel('Reset request (optional)')).toHaveValue('POST /test/seed');
+	await expect(authorizedBox).toBeChecked();
+
+	// Unsaved target edits also survive invalidateAll() from adding a global header.
+	await page.getByRole('button', { name: '+ Add header' }).click();
+	const headersSection = page.locator('#headers');
+	await headersSection.getByLabel('Header').fill('X-Tenant-Id');
+	await headersSection.getByLabel('Value', { exact: true }).fill('tenant-42');
+	await headersSection.getByRole('button', { name: 'Add header' }).click();
+	await expect(headersSection.getByRole('cell', { name: 'X-Tenant-Id', exact: true })).toBeVisible();
+
+	await expect(page.getByLabel('Base URL')).toHaveValue('https://staging-api.example.test/v2');
+	await expect(page.getByLabel('Reset request (optional)')).toHaveValue('POST /test/seed');
+	await expect(authorizedBox).toBeChecked();
+});
+
+test('a failed token replacement shows its error next to Replace token instead of Save target', async ({ page }) => {
+	await mockSettings(page);
+	await page.route(/\/api\/projects\/a\/environment\/simulator-token$/, (route) =>
+		route.fulfill({ status: 409, json: 'No dependency URL is set, so there is no simulator token to replace.' })
+	);
+
+	await page.goto(`${origin}/projects/a/settings`);
+	page.on('dialog', (dialog) => dialog.accept());
+	await page.getByRole('button', { name: 'Replace token' }).click();
+
+	const replaceRow = page.getByRole('button', { name: 'Replace token' }).locator('..');
+	const alert = replaceRow.getByRole('alert');
+	await expect(alert).toHaveText('No dependency URL is set, so there is no simulator token to replace.');
+	await expect(page.locator('#target').getByRole('alert')).toHaveCount(1);
+});
