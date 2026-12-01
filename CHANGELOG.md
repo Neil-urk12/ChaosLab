@@ -63,6 +63,9 @@ by date.
 - Website: the installation docs gained a Licenses section. It said which organisations
   that install ChaosLab needed their own QuestPDF license: publicly traded companies,
   government agencies, and anyone writing their own code against QuestPDF.
+- Website: Cloudflare Workers static-assets configuration in `Website/wrangler.jsonc` with
+  `wrangler` added to `Website/package.json`, so the public site could be built and
+  deployed from `Website/build/` with custom 404 handling.
 
 ### Changed
 
