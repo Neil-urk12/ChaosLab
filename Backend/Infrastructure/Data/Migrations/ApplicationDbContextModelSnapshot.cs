@@ -313,10 +313,6 @@ namespace Backend.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<decimal?>("CircuitBreakerScore")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -327,31 +323,12 @@ namespace Backend.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
-                    b.Property<decimal?>("FallbackScore")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)");
-
-                    b.Property<string>("Grade")
-                        .HasColumnType("text");
-
-                    b.Property<decimal?>("IdempotencyScore")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)");
-
                     b.Property<decimal>("OverallScore")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)");
-
-                    b.Property<decimal?>("RetryScore")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
                     b.Property<Guid>("TestRunId")
                         .HasColumnType("uuid");
-
-                    b.Property<decimal?>("TimeoutScore")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)");
 
                     b.HasKey("Id");
 
@@ -362,7 +339,7 @@ namespace Backend.Infrastructure.Data.Migrations
 
                     b.ToTable("EndpointResults", t =>
                         {
-                            t.HasCheckConstraint("CK_EndpointResults_Scores", "\"RetryScore\" BETWEEN 0 AND 100 AND \"TimeoutScore\" BETWEEN 0 AND 100 AND \"CircuitBreakerScore\" BETWEEN 0 AND 100 AND \"FallbackScore\" BETWEEN 0 AND 100 AND \"IdempotencyScore\" BETWEEN 0 AND 100 AND \"OverallScore\" BETWEEN 0 AND 100");
+                            t.HasCheckConstraint("CK_EndpointResults_Scores", "\"OverallScore\" BETWEEN 0 AND 100");
                         });
                 });
 

@@ -213,16 +213,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .HasForeignKey(x => x.EndpointId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.TestRunId, x.EndpointId }).IsUnique();
             entity.Property(x => x.Evidence).HasColumnType("jsonb");
-            entity.Property(x => x.RetryScore).HasPrecision(5, 2);
-            entity.Property(x => x.TimeoutScore).HasPrecision(5, 2);
-            entity.Property(x => x.CircuitBreakerScore).HasPrecision(5, 2);
-            entity.Property(x => x.FallbackScore).HasPrecision(5, 2);
-            entity.Property(x => x.IdempotencyScore).HasPrecision(5, 2);
             entity.Property(x => x.OverallScore).HasPrecision(5, 2);
             entity.ToTable(table => table.HasCheckConstraint("CK_EndpointResults_Scores",
-                "\"RetryScore\" BETWEEN 0 AND 100 AND \"TimeoutScore\" BETWEEN 0 AND 100 " +
-                "AND \"CircuitBreakerScore\" BETWEEN 0 AND 100 AND \"FallbackScore\" BETWEEN 0 AND 100 " +
-                "AND \"IdempotencyScore\" BETWEEN 0 AND 100 AND \"OverallScore\" BETWEEN 0 AND 100"));
+                "\"OverallScore\" BETWEEN 0 AND 100"));
         });
 
         builder.Entity<ResilienceFinding>(entity =>

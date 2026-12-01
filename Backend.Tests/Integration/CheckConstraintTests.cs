@@ -40,16 +40,6 @@ public sealed class CheckConstraintTests(PostgreSqlFixture postgres) : Persisten
     }
 
     [Theory]
-    [InlineData(nameof(EndpointResult.RetryScore), -1)]
-    [InlineData(nameof(EndpointResult.RetryScore), 101)]
-    [InlineData(nameof(EndpointResult.TimeoutScore), -1)]
-    [InlineData(nameof(EndpointResult.TimeoutScore), 101)]
-    [InlineData(nameof(EndpointResult.CircuitBreakerScore), -1)]
-    [InlineData(nameof(EndpointResult.CircuitBreakerScore), 101)]
-    [InlineData(nameof(EndpointResult.FallbackScore), -1)]
-    [InlineData(nameof(EndpointResult.FallbackScore), 101)]
-    [InlineData(nameof(EndpointResult.IdempotencyScore), -1)]
-    [InlineData(nameof(EndpointResult.IdempotencyScore), 101)]
     [InlineData(nameof(EndpointResult.OverallScore), -1)]
     [InlineData(nameof(EndpointResult.OverallScore), 101)]
     public async Task Each_endpoint_result_score_enforces_zero_to_one_hundred(string property, int score)
@@ -71,8 +61,6 @@ public sealed class CheckConstraintTests(PostgreSqlFixture postgres) : Persisten
         run.ResilienceScore = score;
         execution.Score = score;
         var result = Data.NewEndpointResult();
-        result.RetryScore = result.TimeoutScore = result.CircuitBreakerScore =
-            result.FallbackScore = result.IdempotencyScore = score;
         result.OverallScore = score ?? 50;
         Db.EndpointResults.Add(result);
         await Db.SaveChangesAsync();
@@ -81,11 +69,6 @@ public sealed class CheckConstraintTests(PostgreSqlFixture postgres) : Persisten
         Assert.Equal((decimal?)score, (await Db.TestRuns.SingleAsync(x => x.Id == run.Id)).ResilienceScore);
         Assert.Equal((decimal?)score, (await Db.ScenarioExecutions.SingleAsync(x => x.Id == execution.Id)).Score);
         var saved = await Db.EndpointResults.SingleAsync(x => x.Id == result.Id);
-        Assert.Equal((decimal?)score, saved.RetryScore);
-        Assert.Equal((decimal?)score, saved.TimeoutScore);
-        Assert.Equal((decimal?)score, saved.CircuitBreakerScore);
-        Assert.Equal((decimal?)score, saved.FallbackScore);
-        Assert.Equal((decimal?)score, saved.IdempotencyScore);
         Assert.Equal((decimal)(score ?? 50), saved.OverallScore);
     }
 

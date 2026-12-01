@@ -69,6 +69,15 @@ by date.
   a ticked box looked empty in light mode: the target authorization box in settings, and
   the selection boxes on the new run, run history, and findings pages.
 
+### Removed
+
+- Endpoint results lost their five pattern score columns (Retry, Timeout, Circuit
+  breaker, Fallback and Idempotency) and their `Grade` column. They came from a scoring
+  design before the eight locked categories, and nothing had written or read them since
+  the Resilience Score was added. An endpoint's score and its category scores are stored
+  as before. The migration runs at startup and drops whatever old rows held in those
+  columns.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

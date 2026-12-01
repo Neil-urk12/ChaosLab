@@ -11,13 +11,8 @@ public class EndpointResult
     public Guid EndpointId { get; set; }
 
     // Table properties
-    public decimal? RetryScore { get; set; }
-    public decimal? TimeoutScore { get; set; }
-    public decimal? CircuitBreakerScore { get; set; }
-    public decimal? FallbackScore { get; set; }
-    public decimal? IdempotencyScore { get; set; }
     public decimal OverallScore { get; set; }
-    public string? Grade { get; set; }
+    // The endpoint's category scores (Scorer.CategoryScore list); PROJECT.md decision "Endpoint score columns".
     public JsonDocument Evidence { get; set; } = null!;
 
     // Metadata
