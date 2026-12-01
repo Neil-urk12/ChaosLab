@@ -47,7 +47,11 @@
 		busy = false;
 		return !listError;
 	}
-	const setDisabled = (u: UserRow, disabled: boolean) => run(`/api/users/${u.id}/disabled`, 'PUT', { disabled });
+	function setDisabled(u: UserRow, disabled: boolean) {
+		if (disabled && !confirm(`Disable ${u.displayName}? They are signed out, and projects where they could see the simulator token get a new one. APIs using the old token stop reaching the simulator until they are updated.`))
+			return;
+		run(`/api/users/${u.id}/disabled`, 'PUT', { disabled });
+	}
 	function remove(u: UserRow) {
 		if (confirm(`Delete ${u.displayName}? They are signed out and removed from every project. This can't be undone.`))
 			run(`/api/users/${u.id}`, 'DELETE');

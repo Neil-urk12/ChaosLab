@@ -29,9 +29,11 @@ by date.
   account with its status, and let the SuperAdmin edit a name or email, reset the
   password to a new temporary one, disable or enable an account, and delete it. A reset,
   disable, or delete signed the person out everywhere. A disabled account could not sign
-  in. A deleted account was removed from its projects, and the simulator token was
-  rotated where it could see it. The SuperAdmin account itself could not be reset,
-  disabled, or deleted this way, and a project's only owner could not be deleted.
+  in but kept its project memberships. A deleted account was removed from its projects.
+  Disabling or deleting an account rotated the simulator token of every project where
+  it could see it, so someone who had left could no longer call the simulator. The
+  SuperAdmin account itself could not be reset, disabled, or deleted this way, and a
+  project's only owner could not be deleted.
 
 - A read-only mobile viewer in `Mobile/`, built with Expo (React Native). It signed in
   through the bearer-token endpoints, kept the tokens in the device's secure storage,

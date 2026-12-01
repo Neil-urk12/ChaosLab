@@ -153,6 +153,46 @@ public sealed class UserEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Disabling_an_account_replaces_the_simulator_tokens_it_could_see_once()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var admin = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (id, _) = await CreatePriyaAsync(factory, admin);
+        using var client = TestAuth.CreateClient(factory);
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(client, TestAuth.ChangedPassword));
+        var project = (await (await client.PostAsJsonAsync("/api/projects", new { name = "Payments" }))
+            .Content.ReadFromJsonAsync<ProjectResponse>())!;
+        var url = $"/api/projects/{project.Id}/environment";
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(url, new
+            { baseUrl = "https://api.test/v1", kind = "Staging", requestTimeoutSeconds = 30, verifyTls = true, authorized = true, dependencyUrl = "https://ledger.test" })).StatusCode);
+        var adminId = (await admin.GetFromJsonAsync<CurrentUser.Response>("/api/auth/me"))!.Id;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/projects/{project.Id}/members",
+            new { userId = adminId, role = "Owner" })).StatusCode);
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+        {
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        };
+        async Task<string?> TokenAsync() =>
+            (await admin.GetFromJsonAsync<Backend.Features.Environments.GetEnvironment.Response>(url, json))!.Target!.SimulatorToken;
+        async Task SetDisabledAsync(bool disabled) => Assert.Equal(HttpStatusCode.NoContent,
+            (await admin.PutAsJsonAsync($"/api/users/{id}/disabled", new { disabled })).StatusCode);
+
+        var before = await TokenAsync();
+        Assert.NotNull(before);
+        await SetDisabledAsync(true);
+        var disabled = await TokenAsync();
+        Assert.NotNull(disabled);
+        Assert.NotEqual(before, disabled);
+
+        // Disabling again, or enabling, leaves the new token alone.
+        await SetDisabledAsync(true);
+        Assert.Equal(disabled, await TokenAsync());
+        await SetDisabledAsync(false);
+        Assert.Equal(disabled, await TokenAsync());
+    }
+
+    [Fact]
     public async Task Deleting_an_account_ends_its_sessions_and_memberships_but_not_a_projects_last_owner()
     {
         await using var database = await postgres.CreateDatabaseAsync();
