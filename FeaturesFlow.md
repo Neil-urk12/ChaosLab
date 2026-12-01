@@ -107,7 +107,8 @@ Decided (PROJECT.md 26, 21 November 2026). Built: the AGPL-3.0 `LICENSE`; the pu
 - Landing page, top to bottom: hero with the install block; the non-production warning directly under it; the pipeline (Import → Discover → Generate → Execute → Observe → Evaluate → Report); the chaos primitives; screenshots of a run's results and report; footer with license, GitHub, and docs links.
 - The install block shows the image steps: download the release's `compose.yaml`, create `.env`, start the stack and follow the logs for the setup link. The Installation page adds a PowerShell variant and keeps the from-source steps. The install script's one command replaced the block on the landing page; the Installation page shows the script itself and keeps the manual steps. (Before `v0.1.0`, the block showed the from-source steps.)
 - Docs pages: Installation, First-run setup, Configuration, Upgrading, Safe use (non-production targets only, authorization confirmation).
-- Screenshots come from a run against a non-production target the team owns, checked for hostnames, emails, and credentials. A bundled demo API is a possible later improvement.
+- Screenshots come from a run against a non-production target the team owns, checked for hostnames, emails, and credentials. The demo API in `examples/demo-api/` gives a target anyone can reproduce them from.
+- The same build can also be deployed to Cloudflare Workers as static assets (`Website/wrangler.jsonc`): run `pnpm run build` without `BASE_PATH`, then `pnpm exec wrangler deploy`, from `Website/`. It is a second copy only. GitHub Pages stays the official site and the install script's address until the project has its own domain (PROJECT.md 26, 2 December 2026).
 
 ### 2.1 First-run setup [Done]
 
