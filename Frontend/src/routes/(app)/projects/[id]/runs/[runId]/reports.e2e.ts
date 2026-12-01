@@ -6,7 +6,7 @@ const completedRun = {
 	id: 'r30', number: 30, status: 'Completed', environmentName: 'Staging', requestedBy: 'Maya Chen',
 	createdAt: '2026-11-08T08:12:00Z', startedAt: '2026-11-08T08:12:00Z', completedAt: '2026-11-08T08:20:00Z',
 	completedScenarios: 2, totalScenarios: 2, skippedScenarios: 0, score: 80, evidenceCoverage: 100, categories: [],
-	endpoints: [], scoringVersion: '1.0', failureMessage: null, previous: null, timelines: [], problems: [], live: null
+	endpoints: [], scoringVersion: '1.0', failureMessage: null, previous: null, timelines: [], problems: [], requests: 6, rejectedRequests: 0, live: null
 };
 
 const report = (id: string, version: number) => ({
@@ -120,4 +120,23 @@ test('an owner deletes one report version after confirming', async ({ page }) =>
 	await expect(reports.getByText(/^Version 2 ·/)).toHaveCount(0);
 	await expect(reports.getByText(/^Version 1 ·/)).toBeVisible();
 	expect(state.reports.map((r) => r.id)).toEqual(['rep1']);
+});
+
+test('a run whose requests the target mostly rejected with 401 or 403 says so and links to the credentials', async ({ page }) => {
+	await mockRun(page, 'Viewer', []);
+	const note = page.getByRole('note');
+
+	await page.goto(`${origin}/projects/a/runs/r30`);
+	await expect(page.getByText('No runner errors in this run.')).toBeVisible();
+	await expect(note).toHaveCount(0);
+
+	// Registered later, so it answers before mockRun's route.
+	for (const [rejectedRequests, shown] of [[2, false], [3, true]] as const) {
+		await page.route(/\/api\/projects\/a\/runs\/r30$/, (route) => route.fulfill({ json: { ...completedRun, rejectedRequests } }));
+		await page.reload();
+		await expect(page.getByText('No runner errors in this run.')).toBeVisible();
+		await expect(note).toHaveCount(shown ? 1 : 0);
+	}
+	await expect(note).toHaveText(/The target rejected 3 of 6 requests with 401 or 403/);
+	await expect(note.getByRole('link', { name: 'Check the credentials in Settings' })).toHaveAttribute('href', '/projects/a/settings#credentials');
 });

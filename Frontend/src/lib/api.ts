@@ -359,6 +359,9 @@ export type RunDetail = {
 	timelines: RunTimeline[];
 	// Failed and skipped executions grouped by reason, most frequent first.
 	problems: { status: 'Failed' | 'Skipped'; reason: string | null; count: number }[];
+	// Requests sent to the target, and those it answered with 401 or 403; Authentication Expiry is left out.
+	requests: number;
+	rejectedRequests: number;
 	// Every execution in run order; set once the run has finished (live covers a running one).
 	scenarios: FeedRow[] | null;
 	// Set only while the run is Queued or Running.

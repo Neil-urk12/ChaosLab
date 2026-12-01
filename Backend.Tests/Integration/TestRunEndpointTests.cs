@@ -235,4 +235,36 @@ public sealed class TestRunEndpointTests(PostgreSqlFixture postgres)
             Assert.Equal(JsonValueKind.Object, live.Current.Parameters.ValueKind);
         }
     }
+
+    [Fact]
+    public async Task Run_counts_the_requests_the_target_rejected_with_401_or_403_outside_authentication_expiry()
+    {
+        using var listener = StartTarget(new ConcurrentQueue<Received>(), out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl);
+        var runId = await CreateRunAsync(client, projectId, scenarios.Where(s => s.HttpMethod == "GET").Select(s => s.Id).ToList());
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var executions = await db.ScenarioExecutions.Where(e => e.TestRunId == runId).OrderBy(e => e.SequenceNo).ToListAsync();
+            executions[1].ScenarioType = ScenarioType.AuthExpiry;
+            // 401 and 403 count as rejected; a 200 and a request with no answer (timeout) count only as sent.
+            var seeded = new[] { (executions[0], (int?)401), (executions[0], 403), (executions[0], 200), (executions[0], null), (executions[1], 401) };
+            foreach (var ((execution, status), attempt) in seeded.Select((s, i) => (s, i + 1)))
+                db.Add(new HttpObservation
+                {
+                    Id = Guid.NewGuid(), ScenarioExecutionId = execution.Id, AttemptNo = attempt, RequestMethod = "GET",
+                    RequestPath = "/orders/{id}", RequestStartedAt = DateTimeOffset.UtcNow, UpstreamStatusCode = status,
+                    ClientStatusCode = status, Metadata = JsonDocument.Parse("{}")
+                });
+            await db.SaveChangesAsync();
+        }
+
+        var run = (await client.GetFromJsonAsync<GetRun.Response>($"/api/projects/{projectId}/runs/{runId}", Json))!;
+
+        Assert.Equal((4, 2), (run.Requests, run.RejectedRequests));
+    }
 }

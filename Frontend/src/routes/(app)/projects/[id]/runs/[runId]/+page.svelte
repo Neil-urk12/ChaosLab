@@ -60,6 +60,9 @@
 		return parts.join(' ');
 	});
 
+	// Most requests turned away means a missing or wrong credential, not a resilient target (NEI-90).
+	const mostlyRejected = $derived(run.rejectedRequests > 0 && run.rejectedRequests * 2 >= run.requests);
+
 	const failing = $derived(findings.filter((f) => f.outcome === 'Failed' || f.outcome === 'Degraded'));
 	const rerunCount = $derived(rerunScenarioIds(findings).length);
 	// The findings query returns severity order, so the first rows are the worst.
@@ -476,6 +479,12 @@
 			</dl>
 			<div class="mt-5 rounded-md border border-line bg-panel px-4 py-3 text-xs text-slate-300">
 				<p>{runnerNote}</p>
+				{#if mostlyRejected}
+					<p class="mt-2 text-amber-200" role="note">
+						The target rejected {run.rejectedRequests} of {run.requests} requests with 401 or 403, so most findings
+						could not be judged. <a href="/projects/{project.id}/settings#credentials" class="text-accent-ink underline hover:text-accent-ink-strong">Check the credentials in Settings</a>.
+					</p>
+				{/if}
 				{#if run.problems.length}
 					<ul class="mt-2 space-y-1 text-slate-400" aria-label="Failed and skipped scenarios">
 						{#each run.problems as p (`${p.status}:${p.reason}`)}

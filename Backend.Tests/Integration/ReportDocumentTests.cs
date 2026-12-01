@@ -28,7 +28,7 @@ public sealed class ReportDocumentTests
             [new("GET", "/orders/{id}", 50m)], "1.0", "One scenario hit a runner error.",
             new GetRun.Previous(Guid.NewGuid(), 11, 70m),
             [new(Guid.NewGuid(), "GET", "/orders/{id}", ScenarioType.ServerErrorStorm, ScenarioOutcome.Failed, null, at, events)],
-            [new(ScenarioExecutionStatus.Failed, null, 1)], null, null);
+            [new(ScenarioExecutionStatus.Failed, null, 1)], 3, 0, null, null);
         var evidence = JsonSerializer.SerializeToElement(new
         {
             expected = "The target recovers after the storm.",

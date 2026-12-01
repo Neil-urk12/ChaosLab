@@ -9,6 +9,12 @@ by date.
 
 ### Added
 
+- A run's results said when the target rejected at least half of its requests with 401
+  or 403, with a link to the credentials in Settings. Before, a run without a working
+  credential showed every finding as Inconclusive and "No runner errors in this run",
+  with nothing saying why. Authentication Expiry requests, which are meant to be
+  rejected, were not counted.
+
 - A demo API in `examples/demo-api/`, a small FastAPI orders service to run a first test
   against and to take screenshots anyone can reproduce. It had public demo tokens,
   including an expired one and one without access, and deliberate weak spots: reports

@@ -46,6 +46,10 @@ public static class GetRun
         List<Timeline> Timelines,
         // Failed and skipped executions grouped by reason, most frequent first.
         List<ExecutionProblem> Problems,
+        // Requests sent to the target, and those it answered with 401 or 403 (its own status, not an injected one).
+        // Authentication Expiry is left out, since rejecting those requests is what it expects.
+        int Requests,
+        int RejectedRequests,
         // Every execution in run order, for the scenarios table; set once the run has finished (Live covers a running one).
         List<FeedRow>? Scenarios,
         // Set only while the run is Queued or Running.
@@ -190,12 +194,18 @@ public static class GetRun
             .Select(group => new ExecutionProblem(group.Key.Status, group.Key.FailureReason, group.Count()))
             .ToListAsync(cancellationToken);
 
+        var requests = db.HttpObservations.AsNoTracking().Where(observation => observation.ScenarioExecution.TestRunId == runId
+            && observation.ScenarioExecution.ScenarioType != ScenarioType.AuthExpiry);
+        var requestCount = await requests.CountAsync(cancellationToken);
+        var rejectedCount = await requests.CountAsync(observation =>
+            observation.UpstreamStatusCode == 401 || observation.UpstreamStatusCode == 403, cancellationToken);
+
         var running = run.Status is TestRunStatus.Queued or TestRunStatus.Running;
         return TypedResults.Ok(new Response(
             run.Id, run.Number, run.Status, run.EnvironmentName, run.RequestedBy, run.CreatedAt, run.StartedAt,
             run.CompletedAt, run.CompletedScenarios, run.TotalScenarios, run.Skipped, run.ResilienceScore,
             run.EvidenceCoverage, run.CategoryScores?.Deserialize<List<Scorer.CategoryScore>>(JsonSerializerOptions.Web), endpoints,
-            run.ScoringVersion, run.FailureMessage, previous, timelines, problems,
+            run.ScoringVersion, run.FailureMessage, previous, timelines, problems, requestCount, rejectedCount,
             running ? null : await ToFeedRows(db, db.ScenarioExecutions.AsNoTracking()
                 .Where(execution => execution.TestRunId == runId).OrderBy(execution => execution.SequenceNo)).ToListAsync(cancellationToken),
             running ? await LiveAsync(db, runId, cancellationToken) : null));
