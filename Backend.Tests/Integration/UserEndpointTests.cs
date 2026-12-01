@@ -60,6 +60,133 @@ public sealed class UserEndpointTests(PostgreSqlFixture postgres)
             new { userId = user.Id, role = "Viewer" })).StatusCode);
     }
 
+    private sealed record TokenResponse(string AccessToken, string RefreshToken, long ExpiresIn);
+
+    // Creates Priya, has her choose her own password, and returns her id and a mobile refresh token.
+    private static async Task<(Guid Id, string RefreshToken)> CreatePriyaAsync(BackendFactory factory, HttpClient admin)
+    {
+        var created = await (await admin.PostAsJsonAsync("/api/users", NewUser())).Content.ReadFromJsonAsync<CreateUser.Response>();
+        using var priya = TestAuth.CreateClient(factory);
+        await priya.PostAsJsonAsync("/api/auth/login", new { identifier = "priya", password = TemporaryPassword });
+        Assert.Equal(HttpStatusCode.NoContent, (await priya.PostAsJsonAsync("/api/auth/change-password",
+            new { currentPassword = TemporaryPassword, newPassword = TestAuth.ChangedPassword })).StatusCode);
+        return (created!.Id, await RefreshTokenAsync(priya, TestAuth.ChangedPassword));
+    }
+
+    private static async Task<string> RefreshTokenAsync(HttpClient client, string password)
+    {
+        var token = await client.PostAsJsonAsync("/api/auth/token", new { identifier = "priya", password });
+        Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+        return (await token.Content.ReadFromJsonAsync<TokenResponse>())!.RefreshToken;
+    }
+
+    private static async Task<HttpStatusCode> RefreshAsync(HttpClient client, string refreshToken) =>
+        (await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken })).StatusCode;
+
+    private static async Task<HttpStatusCode> LoginAsync(HttpClient client, string password) =>
+        (await client.PostAsJsonAsync("/api/auth/login", new { identifier = "priya", password })).StatusCode;
+
+    [Fact]
+    public async Task SuperAdmin_lists_edits_and_resets_accounts()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        var adminRequest = TestAuth.ValidAdmin();
+        using var admin = await TestAuth.SignedInAdminAsync(factory, adminRequest);
+        var (id, refreshToken) = await CreatePriyaAsync(factory, admin);
+        using var client = TestAuth.CreateClient(factory);
+
+        var rows = (await admin.GetFromJsonAsync<List<ListUsers.Row>>("/api/users"))!;
+        Assert.True(rows.Single(row => row.UserName == adminRequest.Username).IsSuperAdmin);
+        var priya = rows.Single(row => row.Id == id);
+        Assert.Equal((false, false, false), (priya.IsSuperAdmin, priya.Disabled, priya.MustChangePassword));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PatchAsJsonAsync($"/api/users/{id}",
+            new { email = "priya.nair@example.test", firstName = "Priya", lastName = "Nair-Shah" })).StatusCode);
+        priya = (await admin.GetFromJsonAsync<List<ListUsers.Row>>("/api/users"))!.Single(row => row.Id == id);
+        Assert.Equal(("priya.nair@example.test", "Priya Nair-Shah"), (priya.Email, priya.DisplayName));
+        // The new email signs in; another account's email is a validation error.
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login",
+            new { identifier = "priya.nair@example.test", password = TestAuth.ChangedPassword })).StatusCode);
+        var taken = await admin.PatchAsJsonAsync($"/api/users/{id}", new { email = adminRequest.Email!.ToUpperInvariant(), firstName = "P", lastName = "N" });
+        Assert.Equal(HttpStatusCode.BadRequest, taken.StatusCode);
+        Assert.Contains("\"email\"", await taken.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PatchAsJsonAsync($"/api/users/{Guid.NewGuid()}",
+            new { email = "x@example.test", firstName = "X", lastName = "Y" })).StatusCode);
+
+        // A weak password is refused; a reset ends her sessions and holds her at the password change.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/users/{id}/password", new { password = "weak" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"/api/users/{id}/password", new { password = TemporaryPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(client, refreshToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(client, TestAuth.ChangedPassword));
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(client, TemporaryPassword));
+        Assert.True((await client.GetFromJsonAsync<CurrentUser.Response>("/api/auth/me"))!.MustChangePassword);
+
+        // The SuperAdmin's own account can't be reset, disabled or deleted here.
+        var adminId = rows.Single(row => row.IsSuperAdmin).Id;
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/users/{adminId}/password", new { password = TemporaryPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/users/{adminId}/disabled", new { disabled = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/users/{adminId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Disabled_account_cannot_sign_in_until_enabled_and_only_the_SuperAdmin_manages_accounts()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var admin = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (id, refreshToken) = await CreatePriyaAsync(factory, admin);
+        using var client = TestAuth.CreateClient(factory);
+
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(client, TestAuth.ChangedPassword));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/api/users/{id}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{id}/disabled", new { disabled = true })).StatusCode);
+        Assert.True((await admin.GetFromJsonAsync<List<ListUsers.Row>>("/api/users"))!.Single(row => row.Id == id).Disabled);
+        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(client, refreshToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(client, TestAuth.ChangedPassword));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{id}/disabled", new { disabled = false })).StatusCode);
+        Assert.False((await admin.GetFromJsonAsync<List<ListUsers.Row>>("/api/users"))!.Single(row => row.Id == id).Disabled);
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(client, TestAuth.ChangedPassword));
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_ends_its_sessions_and_memberships_but_not_a_projects_last_owner()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        var adminRequest = TestAuth.ValidAdmin();
+        using var admin = await TestAuth.SignedInAdminAsync(factory, adminRequest);
+        var (id, refreshToken) = await CreatePriyaAsync(factory, admin);
+        using var client = TestAuth.CreateClient(factory);
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(client, TestAuth.ChangedPassword));
+        var project = (await (await client.PostAsJsonAsync("/api/projects", new { name = "Payments" }))
+            .Content.ReadFromJsonAsync<ProjectResponse>())!;
+
+        var refused = await admin.DeleteAsync($"/api/users/{id}");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("Payments", await refused.Content.ReadAsStringAsync());
+
+        var adminId = (await admin.GetFromJsonAsync<CurrentUser.Response>("/api/auth/me"))!.Id;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/projects/{project.Id}/members",
+            new { userId = adminId, role = "Owner" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/users/{id}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(client, refreshToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(client, TestAuth.ChangedPassword));
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<List<ListUsers.Row>>("/api/users"))!, row => row.Id == id);
+        var team = (await admin.GetFromJsonAsync<Backend.Features.Members.ListMembers.Response>($"/api/projects/{project.Id}/members",
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            {
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+            }))!;
+        Assert.DoesNotContain(team.Members, member => member.UserId == id);
+        Assert.Contains(team.Removed, member => member.UserId == id);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/users/{id}")).StatusCode);
+    }
+
     [Fact]
     public async Task SuperAdmin_with_a_pending_password_change_cannot_create_accounts()
     {

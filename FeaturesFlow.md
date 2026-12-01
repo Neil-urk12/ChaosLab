@@ -415,15 +415,18 @@ Mobile test result viewing
 2. Display status, score, evidence coverage, scenario results, failure timeline, findings, and recommendations.
 3. Selecting a scenario or finding shows detail. The user can return to the run summary or the project.
 
-### 2.27 Creating user accounts [Done]
+### 2.27 Creating and managing user accounts [Done]
 
-Built as the workspace Team page (`/team`). Only the SuperAdmin creates accounts; there is no public registration. Editing, disabling, or deleting accounts is not built.
+Built as the workspace Team page (`/team`). Only the SuperAdmin creates and manages accounts; there is no public registration.
 
 1. The SuperAdmin opens Team and enters first name, last name, username, email, and a temporary password.
 2. Validate the fields. A username or email already in use is rejected.
 3. Create the account with a pending password change and show a confirmation. The SuperAdmin shares the temporary password with the person.
 4. At first sign-in the user must change the password (section 2.3) before anything else.
 5. A project Owner can then add the account to a project (section 2.8).
+6. Team lists every account with its status. The SuperAdmin can edit an account's name and email (not its username), reset its password to a new temporary one, disable or enable it, and delete it.
+7. A password reset, disable, or delete ends the person's existing sessions. A disabled account can't sign in but keeps its project memberships. A deleted account is removed from every project, rotating the simulator token of any project where it could see it, and its username and email stay reserved.
+8. The SuperAdmin account can't be reset, disabled, or deleted here, and an account that is a project's only owner can't be deleted until someone else is made an owner.
 
 ---
 

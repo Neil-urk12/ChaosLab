@@ -454,3 +454,17 @@ export type ProjectMemberRow = {
 export type ProjectMembers = { yourRole: ProjectRole; members: ProjectMemberRow[]; removed: ProjectMemberRow[] };
 
 export type MemberCandidate = { userId: string; displayName: string; email: string | null; role: ProjectRole | null };
+
+// Backend/Features/Users/ListUsers.cs: every account that has not been deleted (SuperAdmin only).
+export type UserRow = {
+	id: string;
+	userName: string;
+	firstName: string;
+	lastName: string;
+	displayName: string;
+	email: string | null;
+	isSuperAdmin: boolean;
+	disabled: boolean;
+	mustChangePassword: boolean;
+	createdAt: string;
+};

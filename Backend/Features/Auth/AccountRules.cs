@@ -10,24 +10,31 @@ public static class AccountRules
     public static Dictionary<string, string[]> Validate(
         string? username, string? email, string? firstName, string? lastName, string? password)
     {
-        var errors = new Dictionary<string, string[]>();
-        ValidateField(username, "username", 256);
-        ValidateField(email, "email", 256);
-        ValidateField(firstName, "firstName", 100);
-        ValidateField(lastName, "lastName", 100);
-        if (!string.IsNullOrWhiteSpace(email) && !new EmailAddressAttribute().IsValid(email.Trim()))
-            errors["email"] = ["A valid email address is required."];
+        var errors = ValidateProfile(email, firstName, lastName);
+        ValidateField(errors, username, "username", 256);
         if (string.IsNullOrWhiteSpace(password))
             errors["password"] = ["Password is required."];
         return errors;
+    }
 
-        void ValidateField(string? value, string field, int maximumLength)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                errors[field] = ["This field is required."];
-            else if (value.Trim().Length > maximumLength)
-                errors[field] = [$"Must be at most {maximumLength} characters."];
-        }
+    // The fields the SuperAdmin can edit on an existing account.
+    public static Dictionary<string, string[]> ValidateProfile(string? email, string? firstName, string? lastName)
+    {
+        var errors = new Dictionary<string, string[]>();
+        ValidateField(errors, email, "email", 256);
+        ValidateField(errors, firstName, "firstName", 100);
+        ValidateField(errors, lastName, "lastName", 100);
+        if (!string.IsNullOrWhiteSpace(email) && !new EmailAddressAttribute().IsValid(email.Trim()))
+            errors["email"] = ["A valid email address is required."];
+        return errors;
+    }
+
+    private static void ValidateField(Dictionary<string, string[]> errors, string? value, string field, int maximumLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            errors[field] = ["This field is required."];
+        else if (value.Trim().Length > maximumLength)
+            errors[field] = [$"Must be at most {maximumLength} characters."];
     }
 
     public static ValidationProblem IdentityValidation(IdentityResult result) =>

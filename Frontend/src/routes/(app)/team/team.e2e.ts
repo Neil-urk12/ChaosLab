@@ -1,0 +1,95 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const origin = 'http://localhost:4173';
+
+const user = (id: string, firstName: string, lastName: string, extra: Record<string, boolean> = {}) => ({
+	id, userName: id, firstName, lastName, displayName: `${firstName} ${lastName}`, email: `${id}@chaoslab.test`,
+	isSuperAdmin: false, disabled: false, mustChangePassword: false, createdAt: '2026-09-12T08:00:00Z', ...extra
+});
+
+// Signed in as the SuperAdmin, with one active and one disabled account.
+async function mockAccounts(page: Page) {
+	const sent: { method: string; url: string; body: unknown }[] = [];
+	await page.route('**/api/auth/me', (route) => route.fulfill({
+		json: { id: 'admin', userName: 'admin', displayName: 'Ada Admin', email: null, mustChangePassword: false, roles: ['SuperAdmin'] }
+	}));
+	await page.route('**/api/projects/overview', (route) => route.fulfill({
+		json: {
+			projectCount: 0, endpointCount: 0, runsLast7Days: 0, runsPrevious7Days: 0, averageScore: null, previousAverageScore: null,
+			scoredRunsLast30Days: 0, failedFindingCount: 0, scoreTrend: [], findings: [], recentRuns: [], recentProjects: []
+		}
+	}));
+	await page.route(/\/api\/users$/, (route) => route.fulfill({
+		json: [user('admin', 'Ada', 'Admin', { isSuperAdmin: true }), user('lee', 'Lee', 'Park', { disabled: true }), user('priya', 'Priya', 'Nair')]
+	}));
+	await page.route(/\/api\/users\/.+/, (route) => {
+		const request = route.request();
+		sent.push({ method: request.method(), url: new URL(request.url()).pathname, body: request.postDataJSON() });
+		return route.fulfill({ status: 204 });
+	});
+	return sent;
+}
+
+test('SuperAdmin edits, resets, disables, enables and deletes accounts', async ({ page }) => {
+	const sent = await mockAccounts(page);
+	page.on('dialog', (dialog) => dialog.accept());
+	await page.goto(`${origin}/team`);
+	await expect(page.getByText('3 accounts')).toBeVisible();
+	await expect(page.getByRole('row', { name: /Lee Park/ }).getByText('Disabled')).toBeVisible();
+
+	// The SuperAdmin's own row only offers editing.
+	await page.getByRole('button', { name: 'Actions for Ada Admin' }).click();
+	await expect(page.getByRole('menuitem')).toHaveText(['Edit details…']);
+
+	await page.getByRole('button', { name: 'Actions for Priya Nair' }).click();
+	await page.getByRole('menuitem', { name: 'Edit details…' }).click();
+	const edit = page.getByRole('complementary', { name: 'Edit account' });
+	await edit.getByLabel('Last name').fill('Nair-Shah');
+	await edit.getByRole('button', { name: 'Save changes' }).click();
+	await expect(edit).toBeHidden();
+
+	await page.getByRole('button', { name: 'Actions for Priya Nair' }).click();
+	await page.getByRole('menuitem', { name: 'Reset password…' }).click();
+	await page.getByRole('complementary', { name: 'Reset password' }).getByLabel('New temporary password').fill('Tt3#temporary');
+	await page.getByRole('button', { name: 'Reset password', exact: true }).click();
+
+	await page.getByRole('button', { name: 'Actions for Priya Nair' }).click();
+	await page.getByRole('menuitem', { name: 'Disable account' }).click();
+	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
+	await page.getByRole('menuitem', { name: 'Enable account' }).click();
+	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
+	await page.getByRole('menuitem', { name: 'Delete account' }).click();
+
+	await expect.poll(() => sent.length).toBe(5);
+	expect(sent).toEqual([
+		{ method: 'PATCH', url: '/api/users/priya', body: { firstName: 'Priya', lastName: 'Nair-Shah', email: 'priya@chaoslab.test' } },
+		{ method: 'POST', url: '/api/users/priya/password', body: { password: 'Tt3#temporary' } },
+		{ method: 'PUT', url: '/api/users/priya/disabled', body: { disabled: true } },
+		{ method: 'PUT', url: '/api/users/lee/disabled', body: { disabled: false } },
+		{ method: 'DELETE', url: '/api/users/lee', body: null }
+	]);
+});
+
+test('a server refusal is shown above the list', async ({ page }) => {
+	await mockAccounts(page);
+	await page.route(/\/api\/users\/lee$/, (route) => route.fulfill({ status: 409, json: 'Lee Park is the only owner of Payments. Make someone else an owner first.' }));
+	page.on('dialog', (dialog) => dialog.accept());
+	await page.goto(`${origin}/team`);
+	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
+	await page.getByRole('menuitem', { name: 'Delete account' }).click();
+	await expect(page.getByRole('alert')).toHaveText(/only owner of Payments/);
+});
+
+test('a rejected password stays in the open panel with its error', async ({ page }) => {
+	await mockAccounts(page);
+	await page.route(/\/api\/users\/priya\/password$/, (route) => route.fulfill({
+		status: 400, json: { errors: { password: ['Passwords must have at least one digit.'] } }
+	}));
+	await page.goto(`${origin}/team`);
+	await page.getByRole('button', { name: 'Actions for Priya Nair' }).click();
+	await page.getByRole('menuitem', { name: 'Reset password…' }).click();
+	const reset = page.getByRole('complementary', { name: 'Reset password' });
+	await reset.getByLabel('New temporary password').fill('weak');
+	await reset.getByRole('button', { name: 'Reset password' }).click();
+	await expect(reset.getByRole('alert')).toHaveText('Passwords must have at least one digit.');
+});
