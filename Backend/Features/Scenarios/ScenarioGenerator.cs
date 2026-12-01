@@ -103,6 +103,17 @@ public static class ScenarioGenerator
                 scenario.Parameters, scenario.IsDefaultEnabled, scenario.Invariants })
             .ToListAsync(cancellationToken);
         var previous = carried.ToDictionary(scenario => (scenario.HttpMethod, scenario.Path, scenario.ScenarioType));
+        // The previous spec's defaults, to tell a flag the user switched from one still at its default.
+        var previousDefaults = new Dictionary<(string, string, ScenarioType), bool>();
+        if (previousSpecId is not null)
+        {
+            var previousRoot = await db.ApiSpecs.Where(spec => spec.Id == previousSpecId).Select(spec => spec.ParsedDocument)
+                .SingleAsync(cancellationToken);
+            foreach (var endpoint in await db.ApiEndpoints.AsNoTracking()
+                .Where(endpoint => endpoint.ApiSpecId == previousSpecId).ToListAsync(cancellationToken))
+                foreach (var plan in For(endpoint, previousRoot.RootElement))
+                    previousDefaults[(endpoint.HttpMethod, endpoint.Path, plan.Type)] = plan.Enabled;
+        }
         var used = await db.ScenarioExecutions
             .Where(execution => execution.Endpoint.ApiSpecId == specId)
             .Select(execution => execution.ScenarioId).Distinct().ToListAsync(cancellationToken);
@@ -119,7 +130,10 @@ public static class ScenarioGenerator
                     existing.Reason = plan.Reason;
                     continue;
                 }
-                var old = previous.GetValueOrDefault((endpoint.HttpMethod, endpoint.Path, plan.Type));
+                var key = (endpoint.HttpMethod, endpoint.Path, plan.Type);
+                var old = previous.GetValueOrDefault(key);
+                // A flag still at the previous spec's default was never switched, so it follows the new default.
+                var untouched = old is null || previousDefaults.TryGetValue(key, out var was) && was == old.IsDefaultEnabled;
                 db.ChaosScenarios.Add(new ChaosScenario
                 {
                     Id = Guid.NewGuid(),
@@ -127,7 +141,7 @@ public static class ScenarioGenerator
                     ScenarioType = plan.Type,
                     Reason = plan.Reason,
                     Parameters = old?.Parameters ?? JsonSerializer.SerializeToDocument(plan.Parameters),
-                    IsDefaultEnabled = old?.IsDefaultEnabled ?? plan.Enabled,
+                    IsDefaultEnabled = untouched ? plan.Enabled : old!.IsDefaultEnabled,
                     Invariants = old?.Invariants ?? JsonDocument.Parse("[]")
                 });
                 added++;

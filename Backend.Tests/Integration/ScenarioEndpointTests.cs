@@ -136,13 +136,17 @@ public sealed class ScenarioEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
 
         Assert.Equal(new GenerateScenarios.Response(0, 0), await GenerateAsync(client, projectId)); // regenerate keeps edits and adds nothing
-        await ImportAsync(client, projectId, Spec + "\n# v2\n"); // re-import syncs scenarios and carries edits
+        // Re-import syncs scenarios and carries edits. /health now declares 429, so its untouched throttle turns on.
+        await ImportAsync(client, projectId, Spec.Replace("""responses: {"204": {description: ok}}""",
+            """responses: {"204": {description: ok}, "429": {description: slow down}}"""));
         Assert.Equal(new GenerateScenarios.Response(0, 0), await GenerateAsync(client, projectId));
 
-        var after = Assert.Single((await client.GetFromJsonAsync<GetScenarios.Response>($"/api/projects/{projectId}/scenarios", Json))!
-            .Scenarios, s => s.Type == ScenarioType.DuplicateRequest);
+        var reimported = (await client.GetFromJsonAsync<GetScenarios.Response>($"/api/projects/{projectId}/scenarios", Json))!.Scenarios;
+        var healthThrottle = Assert.Single(reimported, s => s.Type == ScenarioType.Throttle429 && s.Path == "/health");
+        Assert.Equal(("Spec declares 429 for this operation.", true), (healthThrottle.Reason, healthThrottle.Enabled));
+        var after = Assert.Single(reimported, s => s.Type == ScenarioType.DuplicateRequest);
         Assert.NotEqual(duplicate.Id, after.Id); // re-import made a new endpoint
-        Assert.False(after.Enabled);
+        Assert.False(after.Enabled); // the user turned it off, so it stays off although its default is on
         Assert.Equal(3, after.Parameters.GetProperty("copies").GetInt32());
         var invariants = after.Invariants.EnumerateArray().ToList();
         Assert.Equal(2, invariants.Count);

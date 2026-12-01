@@ -47,6 +47,12 @@ by date.
 - Scenarios on POST, PUT, PATCH and DELETE operations ran after all other scenarios, with
   DELETE last, and one at a time whatever the run's concurrency. Before, they ran in path
   order beside the reads, so a DELETE could remove the record a later read needed.
+- A re-imported spec turned a scenario on or off by its new default when nobody had
+  switched it. Before, every scenario kept its old setting, so a Throttle 429 scenario that
+  started off stayed off after the new spec declared 429. A scenario someone switched still
+  kept their choice.
+- The README gave the right address for a backend started with `dotnet run`,
+  `http://localhost:5274`, where the frontend's development server sends API requests.
 - Ticked checkboxes showed their accent fill again. The field background had hidden it, so
   a ticked box looked empty in light mode: the target authorization box in settings, and
   the selection boxes on the new run, run history, and findings pages.

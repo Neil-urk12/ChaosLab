@@ -327,7 +327,7 @@ cd Backend
 dotnet restore
 dotnet run
 ```
-API endpoints and Scalar documentation will be accessible at `http://localhost:5000` (or `http://localhost:8080` depending on your environment profile).
+API endpoints and Scalar documentation will be accessible at `http://localhost:5274`, where the frontend's development server forwards `/api`.
 
 #### Frontend
 ```bash
