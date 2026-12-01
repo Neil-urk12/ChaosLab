@@ -105,3 +105,24 @@ test('rerun starts from the failed or degraded scenarios still in the catalog', 
 	await expect(page).toHaveURL(`${origin}/projects/p/runs/r1`);
 	expect(posted).toEqual([{ scenarioIds: ['s2'], baselineRequests: true, concurrency: 1, runnerRetries: 0, confirmStateChanging: false }]);
 });
+
+test('state-changing confirmation text is readable in light mode', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await mockApi(page);
+	await page.goto(`${origin}/projects/p/runs/new`);
+
+	const confirmation = page.locator('label', { hasText: /I understand/ });
+	await expect(confirmation).toBeVisible();
+	const luminance = await confirmation.evaluate((el) => {
+		const ctx = document.createElement('canvas').getContext('2d')!;
+		ctx.fillStyle = getComputedStyle(el).color;
+		ctx.fillRect(0, 0, 1, 1);
+		const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+		const linear = [r, g, b].map((v) => {
+			const c = v / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+	});
+	expect(luminance).toBeLessThan(0.15);
+});

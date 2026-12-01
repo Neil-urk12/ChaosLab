@@ -117,6 +117,9 @@ by date.
 - Unsaved edits in the Target API settings form survived replacing the simulator token,
   changing credentials, and changing global headers. Before, reloading the settings after
   any of those actions reset the target inputs to their saved values.
+- State-changing confirmation and warning text (`amber-100` and `amber-200`) stayed dark
+  and readable in light mode instead of rendering pale yellow on a light amber background,
+  covering the new run confirmation box and the scenarios state-changing notice.
 
 ### Removed
 
