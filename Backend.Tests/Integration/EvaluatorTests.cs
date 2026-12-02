@@ -365,6 +365,53 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
+    public void Accepted_copies_with_the_same_key_are_judged_by_the_record_id_each_got_back()
+    {
+        Evaluator.Finding? Duplicates(string key, params string[] bodies) => Evaluator.Evaluate(
+            ScenarioType.DuplicateRequest, Parameters(new { copies = bodies.Length, key, delayMs = 0 }), [],
+            bodies.Select((body, index) => Observation(index + 1, "fault", 201, body: body)).ToList()).SingleOrDefault();
+
+        // The same record back for every copy: the target replayed the first result.
+        Assert.Equal(ResilienceFindingOutcome.Passed, Duplicates("same", "{\"id\":7,\"item\":\"pen\"}", "{\"id\":7,\"item\":\"pen\"}")?.Outcome);
+        Assert.Equal(ResilienceFindingOutcome.Passed, Duplicates("same", "{\"id\":\"a1\"}", "{\"id\":\"a1\"}", "{\"id\":\"a1\"}")?.Outcome);
+        // A different id for each copy: likely a record per copy, but the id may be a request id, so Degraded, not Failed.
+        var created = Duplicates("same", "{\"id\":7}", "{\"id\":8}");
+        Assert.Equal((ResilienceFindingOutcome.Degraded, RecommendationSeverity.Medium, Evaluator.Problem.DuplicateSideEffects),
+            (created?.Outcome, created?.Severity, created?.Problem));
+        Assert.Contains("7, 8", created!.Summary);
+        // Only the accepted copies are compared; a rejected one carries no record.
+        Assert.Equal(ResilienceFindingOutcome.Passed, Evaluator.Evaluate(ScenarioType.DuplicateRequest,
+            Parameters(new { copies = 3, key = "same", delayMs = 0 }), [],
+            [Observation(1, "fault", 201, body: "{\"id\":7}"), Observation(2, "fault", 201, body: "{\"id\":7}"),
+                Observation(3, "fault", 409, body: "{\"error\":\"duplicate\"}")]).Single().Outcome);
+        // Without a top-level id in every complete response, how many records exist stays unknown.
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", "{\"id\":7}", "{}")?.Outcome);
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", "{\"data\":{\"id\":7}}", "{\"data\":{\"id\":7}}")?.Outcome);
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", "{\"id\":7", "{\"id\":7")?.Outcome);
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", "{\"id\":null}", "{\"id\":null}")?.Outcome);
+        // Without a key, a record per copy is what the client asked for, so the ids decide nothing.
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("none", "{\"id\":7}", "{\"id\":8}")?.Outcome);
+    }
+
+    [Fact]
+    public void A_record_count_overrides_what_the_record_ids_suggest()
+    {
+        var count = new Invariant(InvariantType.MaxRecordsAfterDuplicates, new(Max: 1), new("GET", "/orders"));
+        Evaluator.Finding After(string id1, string id2, string readBackBody) => Evaluator.Evaluate(
+            ScenarioType.DuplicateRequest, Parameters(new { copies = 2, key = "same", delayMs = 0 }), [count],
+            [Observation(1, "fault", 201, body: $"{{\"id\":{id1}}}"), Observation(2, "fault", 201, body: $"{{\"id\":{id2}}}"),
+                Observation(3, "readBack", 200, body: readBackBody, invariant: 0)]).Single();
+
+        // The same id, yet two records: the read-back wins, and no longer points to itself as what could decide it.
+        var extra = After("7", "7", "[{},{}]");
+        Assert.Equal((ResilienceFindingOutcome.Failed, Evaluator.Problem.DuplicateSideEffects), (extra.Outcome, extra.Problem));
+        Assert.Equal("Which copy created the extra records.",
+            extra.Evidence.RootElement.GetProperty("interpretation").GetProperty("notProven").GetString());
+        // Different ids, yet one record: the ids were not record ids.
+        Assert.Equal(ResilienceFindingOutcome.Passed, After("\"req-a\"", "\"req-b\"", "[{}]").Outcome);
+    }
+
+    [Fact]
     public void A_held_record_count_decides_accepted_duplicates_and_a_violated_invariant_fails()
     {
         var count = new Invariant(InvariantType.MaxRecordsAfterDuplicates, new(Max: 1), new("GET", "/orders"));

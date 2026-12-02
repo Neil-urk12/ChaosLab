@@ -125,6 +125,8 @@ public static class Evaluator
                 Outcome = ResilienceFindingOutcome.Failed,
                 Summary = $"A developer invariant was violated: {violated}",
                 Suggests = "The endpoint breaks a rule its developers set for this scenario.",
+                // The read-back already counted the records, so the duplicate verdict's own "a read-back can decide it" no longer applies.
+                NotProven = type == ScenarioType.DuplicateRequest ? "Which copy created the extra records." : first.NotProven,
                 // A broken rule about duplicates is the side effect PROJECT.md 15.1 gives idempotency advice for.
                 Problem = type == ScenarioType.DuplicateRequest ? Problem.DuplicateSideEffects : Problem.InvariantViolated
             };
@@ -621,13 +623,45 @@ public static class Evaluator
                     "Requests with different keys are treated as separate operations.", records)
                 : new(ResilienceFindingOutcome.Degraded, "Some copies with their own idempotency key were rejected", expected, seen,
                     "Separate operations may be mistaken for duplicates.", records, Problem: Problem.SeparateRejected);
-        return accepted == 1
-            ? new(ResilienceFindingOutcome.Passed, "Only one of the duplicate requests was accepted", expected, seen,
-                "Behavior consistent with duplicate detection.", "That exactly one record exists; no read-back checked it.")
-            : new(ResilienceFindingOutcome.Inconclusive,
-                $"{accepted} duplicate requests were accepted; the responses do not show how many records exist", expected, seen,
-                "Either the target replayed the first result, or it performed the operation more than once.",
-                $"{records} A record-count invariant with a read-back request can decide it.", NeedsReadBack: true);
+        if (accepted == 1)
+            return new(ResilienceFindingOutcome.Passed, "Only one of the duplicate requests was accepted", expected, seen,
+                "Behavior consistent with duplicate detection.", "That exactly one record exists; no read-back checked it.");
+        // With one key, the record id each accepted copy got back tells a replay from a repeat. Without a key, a record
+        // per copy is what the client asked for, so the ids decide nothing.
+        var ids = key == "same" ? copies.Where(o => o.UpstreamStatusCode < 400).Select(RecordId).ToList() : [];
+        if (ids.Count > 0 && ids.All(id => id is not null))
+            return ids.Distinct().Count() == 1
+                ? new(ResilienceFindingOutcome.Passed, $"Every accepted copy got the same record back (id {ids[0]})", expected, seen,
+                    "The target replayed the first result instead of performing the operation again.",
+                    "That no other record was created. A record-count invariant with a read-back request can check it.")
+                // Degraded, not Failed: some APIs put a request id at the top level, which differs even on a replay.
+                : new(ResilienceFindingOutcome.Degraded,
+                    $"{accepted} copies with the same idempotency key got different ids back ({string.Join(", ", ids.Distinct())})",
+                    expected, seen, "The target may have performed the operation again for a copy instead of replaying the first result.",
+                    "That the id names the created record; some APIs put a request id there. A record-count invariant with a read-back request can decide it.",
+                    NeedsReadBack: true, Problem: Problem.DuplicateSideEffects);
+        return new(ResilienceFindingOutcome.Inconclusive,
+            $"{accepted} duplicate requests were accepted; the responses do not show how many records exist", expected, seen,
+            "Either the target replayed the first result, or it performed the operation more than once.",
+            $"{records} A record-count invariant with a read-back request can decide it.", NeedsReadBack: true);
+    }
+
+    // The top-level "id" of a stored JSON response body, or null when there is none or the body is not complete JSON.
+    // shortcut: reads only a top-level "id"; add an id path to the scenario when targets nest it or name it otherwise.
+    private static string? RecordId(HttpObservation observation)
+    {
+        try
+        {
+            using var body = JsonDocument.Parse(observation.Metadata.RootElement.GetProperty("body").GetString()!);
+            return body.RootElement.ValueKind == JsonValueKind.Object && body.RootElement.TryGetProperty("id", out var id)
+                && id.ValueKind is JsonValueKind.String or JsonValueKind.Number
+                    ? id.GetRawText()
+                    : null;
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or ArgumentNullException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     // An invariant with a read-back is checked on the read-back's response, any other on every faulted request.

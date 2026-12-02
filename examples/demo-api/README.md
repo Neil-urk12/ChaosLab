@@ -105,7 +105,8 @@ connection. It then gets a server error for an order that was in fact placed, an
 server error, so the finding is Failed with High severity.
 
 **The sound version** looks the key up first. When it's already stored, it returns the stored result without
-creating anything. Storing a key and creating the order happen in one transaction.
+creating anything. Storing a key and creating the order happen in one transaction. ChaosLab then reports Passed,
+since both copies get the same order `id` back.
 
 **Try it:** send the same request twice; the second answers 500.
 `curl -i -X POST -H "Authorization: Bearer demo-token" -H "Idempotency-Key: k1" -H "Content-Type: application/json" -d '{"item":"pen","quantity":1}' http://127.0.0.1:8090/orders`

@@ -9,6 +9,13 @@ by date.
 
 ### Changed
 
+- A Duplicate Request whose copies with the same idempotency key were all accepted was
+  judged by the record `id` each copy got back: the same `id` passed, since the target
+  replayed the first result, and different ids were Degraded, with the ids in the
+  summary. Before, every such finding was
+  Inconclusive without a record-count invariant, so a target that replayed correctly
+  never passed while one that refused the repeat did.
+
 - The workspace Team page opened the new account form in a dialog from a "New account"
   button, as the Projects page does, instead of showing it below the account list.
 

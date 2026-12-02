@@ -422,6 +422,14 @@ The score must be repeatable, sensitive to the defects it claims to measure, and
 
 The authorized test environment and the workloads the evaluation uses are open decision 18.
 
+**First results, 2 December 2026 (demo API).** Target: `examples/demo-api` on a local machine, set up as its README says (Authentication Expiry on `GET /reports` set to Forbidden, the quote's Dependency failure enabled through the simulator), request timeout 10 s, the 29 scenarios enabled by default, on a separate database and backend instance.
+
+- *Repeatability:* 5 runs gave 42.31 every time, with evidence coverage 37.93% (11 of 29 findings conclusive), the same category scores, and no finding that changed outcome. A sixth run after the sensitivity runs gave the same. The score is the weighted mean of the scored categories: (Timeout 100 × 20 + Graceful Degradation 0 × 15 + Idempotency 0 × 10 + Authentication Failure 75 × 10 + Dependency Failure 0 × 10) / 65; Retry, Rate Limit and Response Validation had no conclusive finding and were left out.
+- *Expected findings:* all four in the demo README came out as listed: `GET /orders/{order_id}` Authentication Expiry Passed, `GET /reports` with the account without access Failed (Critical), Duplicate Request Failed (High), and the quote's Dependency failure Failed (High).
+- *Sensitivity:* each weak spot was fixed alone, as the README's sound version describes, and run once. Access check on `/reports`: 46.15, Authentication Failure 75 → 100 only. Timeout and 502 on the rates call: 69.23, Dependency Failure 0 → 100 and Graceful Degradation 0 → 50 (Fallback Failed → Degraded, since a fast 502 is not a fallback), both on the quote only. Replaying the first order for a repeated key: first 50.00, by dropping Idempotency from the score rather than passing it, because two 201 responses couldn't show whether one or two orders existed. After the "Duplicate Request record ids" decision (section 26, 2 December 2026), the same variant scores 57.69: Duplicate Request Passed, Idempotency 0 → 100 only, coverage unchanged. The original demo still scores 42.31.
+- *Raw metrics:* the target rejected 0 of 65 requests with 401 or 403 in every run. The 18 Inconclusive findings are the runner-path faults (Latency, Malformed JSON, Empty Response, 5xx Storm) and the Retry and Circuit Breaker signals of the Dependency failure, as the README says.
+- *For open decision 10:* the Critical access-control failure moves Authentication Failure from 100 to 75, which costs 3.8 points overall, the same as any one failure in that category.
+
 ---
 
 # 15. Findings, Recommendations, and Reports
@@ -678,7 +686,7 @@ The first end-to-end milestone (upload a spec, run one latency scenario through 
 
 **Next:**
 
-1. Validate the score as section 14.4 describes: repeated runs and seeded defects against an authorized test environment (open decision 18; the demo API is a candidate).
+1. Validate the score as section 14.4 describes: repeated runs and seeded defects against an authorized test environment (open decision 18). First results against the demo API are in section 14.4 (2 December 2026): repeatable, and each fixed weak spot raises only its own category. Still to do: a target with real timing variability, and the raw-metrics comparison per run.
 2. Settle the open decisions in section 25, starting with those the code already answers: per-outcome points (9), severity caps (10), and the invariant types (11).
 3. Refinement found by running the pipeline against real targets.
 
@@ -797,6 +805,7 @@ Decisions confirmed on 2 December 2026:
 | Topic | Decision |
 |---|---|
 | Public site host (NEI-63) | GitHub Pages stays the official site, and `https://neil-urk12.github.io/ChaosLab/install.sh` stays the install script's address. The same build may also be deployed to Cloudflare Workers as static assets, as a second copy; it must be built without `BASE_PATH`, because the Pages build's `/ChaosLab` base breaks when served from the root. The site moves to Cloudflare only once the project has its own domain, so the install command changes once, to an address that won't change again. |
+| Duplicate Request record ids | When several copies with the same idempotency key are accepted, the evaluator compares the top-level `id` of each stored response body: the same `id` in every copy is Pass, since the target replayed the first result, and different ids are Degraded, since it likely created a record per copy. Not Fail, because some APIs put a request id at the top level, which differs even on a correct replay; a record-count invariant decides it either way. With an `id` missing from any accepted copy, or a body that isn't complete JSON (stored bodies stop at 16 KB), the finding stays Inconclusive and a record-count invariant still decides it. Copies without a key are not compared, because a record per copy is what the client asked for. Found by the score validation (section 14.4): a target that replays, which the IETF Idempotency-Key draft recommends, could only be Inconclusive, while one that rejects the repeat with 409 passed. Rejected: a read-back on the demo API that counts orders by item, because the run's other POST scenarios and earlier runs create orders with the same body, and read-back paths can't use the idempotency key. Not done yet: an id path for targets that nest the id or name it otherwise. |
 
 ---
 

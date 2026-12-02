@@ -35,7 +35,7 @@ public static class Recommender
             "Requests with different idempotency keys were rejected as duplicates.",
             "Detect duplicates by the idempotency key only, so separate operations with similar payloads are all accepted."),
         [Problem.DuplicateSideEffects] = new("Validate and store idempotency keys on the server",
-            "Duplicate requests broke a rule set for this endpoint, such as the number of records they may leave behind.",
+            "Copies with the same idempotency key left extra records behind or got different records back.",
             "Store each idempotency key with its result and replay that result for a repeated key, or enforce uniqueness in a transaction."),
         [Problem.AnsweredWithoutCredential] = new("Fail closed on a missing or invalid credential",
             "The endpoint answered successfully without a valid credential.",
