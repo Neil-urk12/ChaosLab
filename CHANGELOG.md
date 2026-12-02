@@ -7,6 +7,19 @@ by date.
 
 ## [Unreleased]
 
+### Changed
+
+- The workspace Team page opened the new account form in a dialog from a "New account"
+  button, as the Projects page does, instead of showing it below the account list.
+
+- Removing a stored credential, an expired or no-access credential, or a global header
+  asked first in the in-app confirmation dialog. Before, one click deleted the secret.
+
+- Disabled controls said why in visible text instead of only in a hover tooltip:
+  "+ Add" credential and "+ Add header" before a target API is saved, the Testing
+  column for Viewers on the API specification page, and "View in timeline" for a
+  finding that passed or was inconclusive.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

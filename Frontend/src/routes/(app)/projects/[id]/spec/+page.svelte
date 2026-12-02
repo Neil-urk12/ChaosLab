@@ -485,7 +485,9 @@
 			</div>
 		</div>
 
-		{#if canEdit && matches.length > 0}
+		{#if !canEdit}
+			<p class="px-6 pb-4 text-xs text-slate-500">Only project owners and editors can change testing.</p>
+		{:else if matches.length > 0}
 			<form class="flex flex-wrap items-center gap-2 px-6 pb-4 text-xs text-slate-400" onsubmit={(e) => (e.preventDefault(), setMatchingTesting())}>
 				<label for="bulk-testing">Set {matches.length === endpoints.length ? 'all' : 'the'} {matches.length} matching {matches.length === 1 ? 'endpoint' : 'endpoints'} to</label>
 				<select id="bulk-testing" bind:value={bulkTesting} class="h-7 rounded border-0 py-0 pr-7 pl-2 text-[11px] focus:ring-1 focus:ring-accent {testingClass[bulkTesting]}">
@@ -541,7 +543,6 @@
 								<select
 									value={endpoint.testing}
 									disabled={!canEdit || bulkBusy}
-									title={canEdit ? undefined : 'Only project owners and editors can change testing.'}
 									onchange={(e) => setTesting(endpoint.id, e.currentTarget.value as EndpointTesting)}
 									aria-label="Testing for {endpoint.httpMethod} {endpoint.path}"
 									class="h-7 rounded border-0 py-0 pr-7 pl-2 text-[11px] focus:ring-1 focus:ring-accent {testingClass[endpoint.testing]}"

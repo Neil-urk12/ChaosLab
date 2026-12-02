@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import type { AuthType, SecurityScheme } from '$lib/api';
 	import { dateTime } from '$lib/format';
 	import { send } from '$lib/problem';
@@ -50,7 +51,10 @@
 
 	const save = () =>
 		act(() => send(url, 'PUT', { authType: type, secret: secret || null, username: username || null, label: label || null }));
-	const remove = () => act(() => send(url, 'DELETE'));
+	async function remove() {
+		const body = "The stored secret and its Authentication Expiry extras are deleted and can't be recovered. Operations that need it are skipped until you add it again.";
+		if (await confirmAction(`Remove the ${scheme.name} credential?`, body, 'Remove credential')) await act(() => send(url, 'DELETE'));
+	}
 	// A failed validation can still record a result (e.g. an undecryptable secret), so reload either way.
 	const validate = () =>
 		act(async () => {
@@ -73,7 +77,10 @@
 			</p>
 		</div>
 		{#if !open && canEdit}
-			<button type="button" onclick={() => (open = true)} disabled={!hasTarget} title={hasTarget ? undefined : 'Save a target API first'} class="h-9 rounded-md border border-line-strong px-4 text-[13px] hover:bg-line-faint disabled:opacity-50">+ Add {typeLabels[specType]}</button>
+			<div class="flex flex-col items-end gap-1">
+				<button type="button" onclick={() => (open = true)} disabled={!hasTarget} class="h-9 rounded-md border border-line-strong px-4 text-[13px] hover:bg-line-faint disabled:opacity-50">+ Add {typeLabels[specType]}</button>
+				{#if !hasTarget}<p class="text-[11px] text-slate-500">Save a target API first.</p>{/if}
+			</div>
 		{/if}
 	</div>
 

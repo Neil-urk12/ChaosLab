@@ -53,6 +53,7 @@ async function mockSettings(page: Page) {
 	});
 
 	return {
+		headers,
 		schemes,
 		setToken: (next: string) => {
 			token = next;
@@ -228,4 +229,77 @@ test('eye toggle reveals and hides primary, expired, and forbidden credential in
 		await expect(secretInput).toHaveAttribute('type', 'password');
 		await section.getByRole('button', { name: 'Cancel' }).click();
 	}
+});
+
+test('removing a global header asks first, and going back keeps it', async ({ page }) => {
+	const state = await mockSettings(page);
+	state.headers.push({ id: 'h-1', name: 'X-Api-Key', value: null, secret: true, hint: 'f00d', appliesTo: [] });
+	const deleted: string[] = [];
+	await page.route(/\/api\/projects\/a\/environment\/headers\/h-1$/, (route) => {
+		deleted.push(route.request().method());
+		state.headers.length = 0;
+		return route.fulfill({ status: 204 });
+	});
+
+	await page.goto(`${origin}/projects/a/settings`);
+	const prompt = page.getByRole('dialog', { name: 'Remove header X-Api-Key?' });
+	await page.getByRole('button', { name: 'Remove header X-Api-Key' }).click();
+	await expect(prompt).toContainText("Its secret value can't be recovered.");
+	await prompt.getByRole('button', { name: 'Go back' }).click();
+	await expect(prompt).toBeHidden();
+	expect(deleted).toEqual([]);
+
+	await page.getByRole('button', { name: 'Remove header X-Api-Key' }).click();
+	await prompt.getByRole('button', { name: 'Remove header' }).click();
+	await expect(page.getByText('No global headers.')).toBeVisible();
+	expect(deleted).toEqual(['DELETE']);
+});
+
+test('removing a stored credential or one of its extras asks first, and going back keeps it', async ({ page }) => {
+	const state = await mockSettings(page);
+	const credential = {
+		authType: 'Bearer', label: null, hint: '3f9a', username: null, validatedAt: null, valid: null, validation: null,
+		expiredHint: null, forbiddenHint: '41b7' as string | null, forbiddenUsername: null
+	};
+	const scheme = {
+		name: 'bearerAuth', inSpec: true, type: 'http', httpScheme: 'bearer', in: null, parameterName: null,
+		operations: ['GET /payments'], credential: credential as typeof credential | null
+	};
+	state.schemes.push(scheme);
+	const deleted: string[] = [];
+	await page.route(/\/api\/projects\/a\/environment\/credentials\/bearerAuth(\/forbidden)?$/, (route) => {
+		const forbiddenExtra = route.request().url().endsWith('/forbidden');
+		deleted.push(`${route.request().method()} ${forbiddenExtra ? 'forbidden' : 'credential'}`);
+		if (forbiddenExtra) credential.forbiddenHint = null;
+		else scheme.credential = null;
+		return route.fulfill({ status: 204 });
+	});
+
+	await page.goto(`${origin}/projects/a/settings`);
+	const credentials = page.locator('#credentials');
+
+	// The account without access, an extra of the credential.
+	const forbidden = page.locator('#credentials div.space-y-2', { hasText: 'Account without access' }).last();
+	const extraPrompt = page.getByRole('dialog', { name: 'Remove the account without access?' });
+	await forbidden.getByRole('button', { name: 'Remove' }).click();
+	await extraPrompt.getByRole('button', { name: 'Go back' }).click();
+	await expect(extraPrompt).toBeHidden();
+	await expect(forbidden).toContainText('41b7');
+	expect(deleted).toEqual([]);
+	await forbidden.getByRole('button', { name: 'Remove' }).click();
+	await extraPrompt.getByRole('button', { name: 'Remove' }).click();
+	await expect(forbidden.getByRole('button', { name: '+ Add' })).toBeVisible();
+	expect(deleted).toEqual(['DELETE forbidden']);
+
+	// The credential itself, now the only Remove left.
+	const prompt = page.getByRole('dialog', { name: 'Remove the bearerAuth credential?' });
+	await credentials.getByRole('button', { name: 'Remove', exact: true }).click();
+	await prompt.getByRole('button', { name: 'Go back' }).click();
+	await expect(prompt).toBeHidden();
+	await expect(credentials).toContainText('3f9a');
+	expect(deleted).toEqual(['DELETE forbidden']);
+	await credentials.getByRole('button', { name: 'Remove', exact: true }).click();
+	await prompt.getByRole('button', { name: 'Remove credential' }).click();
+	await expect(credentials).not.toContainText('3f9a');
+	expect(deleted).toEqual(['DELETE forbidden', 'DELETE credential']);
 });

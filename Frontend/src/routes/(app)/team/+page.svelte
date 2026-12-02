@@ -14,6 +14,13 @@
 	let submitting = $state(false);
 	let error = $state<string | null>(null);
 	let created = $state<string | null>(null);
+	let dialog = $state<HTMLDialogElement>();
+
+	function openCreate() {
+		form = { ...blank };
+		error = created = null;
+		dialog?.showModal();
+	}
 
 	const inputClass =
 		'block h-10 w-full rounded-md border border-line bg-panel px-3 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-accent focus:ring-1 focus:ring-accent';
@@ -27,9 +34,11 @@
 		submitting = true;
 		error = created = null;
 		error = await send('/api/users', 'POST', form);
+		// Closed mid-request (Esc or Cancel): reopen so the refusal is seen, with the input kept.
+		if (error && !dialog?.open) dialog?.showModal();
 		if (!error) {
 			created = form.username.trim();
-			form = { ...blank };
+			dialog?.close();
 			await invalidateAll();
 		}
 		submitting = false;
@@ -40,7 +49,7 @@
 	let busy = $state(false);
 	let menuFor = $state<string | null>(null);
 	async function run(url: string, method: string, body?: unknown) {
-		menuFor = null;
+		menuFor = created = null;
 		busy = true;
 		listError = await send(url, method, body);
 		// Reload on failure too, so the list shows what is actually stored.
@@ -66,7 +75,7 @@
 	let panelError = $state<string | null>(null);
 	function open(mode: 'edit' | 'reset', u: UserRow) {
 		menuFor = null;
-		listError = panelError = null;
+		listError = panelError = created = null;
 		panel = { mode, user: u };
 		edit = { firstName: u.firstName, lastName: u.lastName, email: u.email ?? '' };
 		newPassword = '';
@@ -102,18 +111,35 @@
 	{/if}
 {/snippet}
 
-<p class="text-[10px] font-semibold tracking-wide text-slate-400 uppercase">Manage / Team</p>
-<h1 class="mt-2 text-3xl font-bold tracking-tight">Team</h1>
+<div class="flex flex-wrap items-end justify-between gap-6">
+	<div>
+		<p class="text-[10px] font-semibold tracking-wide text-slate-400 uppercase">Manage / Team</p>
+		<h1 class="mt-2 text-3xl font-bold tracking-tight">Team</h1>
+		<p class="mt-2 text-sm text-slate-400">
+			{isSuperAdmin
+				? "Accounts on this instance. A project owner adds people to a project from the project's Team tab."
+				: "Only the SuperAdmin can manage accounts. To add someone to a project, open the project's Team tab."}
+		</p>
+	</div>
+	{#if isSuperAdmin}
+		<button
+			type="button"
+			onclick={openCreate}
+			disabled={submitting}
+			class="flex h-9 items-center gap-2 rounded-md bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
+		>
+			<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+			New account
+		</button>
+	{/if}
+</div>
 
-{#if !isSuperAdmin}
-	<p class="mt-4 text-sm text-slate-400">
-		Only the SuperAdmin can manage accounts. To add someone to a project, open the project's Team tab.
-	</p>
-{:else}
-	<p class="mt-2 text-sm text-slate-400">
-		Accounts on this instance. A project owner adds people to a project from the project's Team tab.
-	</p>
-
+{#if isSuperAdmin}
+	{#if created}
+		<p role="status" class="mt-4 rounded-md border border-line px-4 py-2 text-[13px] text-emerald-400">
+			Created {created}. They'll be asked to choose a new password when they sign in.
+		</p>
+	{/if}
 	{#if listError}
 		<p role="alert" class="mt-4 rounded-md border border-danger-line bg-danger-panel px-4 py-2 text-[13px] text-rose-300">{listError}</p>
 	{/if}
@@ -210,51 +236,49 @@
 		{/if}
 	</div>
 
-	<form {onsubmit} class="mt-8 max-w-xl space-y-5 rounded-lg border border-line p-6">
-		<div>
-			<h2 class="text-[15px] font-semibold">New account</h2>
-			<p class="mt-1 text-xs text-slate-400">The person must change the temporary password the first time they sign in.</p>
-		</div>
-		<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-			<div>
-				<label for="first-name" class={labelClass}>First name</label>
-				<input id="first-name" required maxlength="100" autocomplete="off" bind:value={form.firstName} class={inputClass} />
+	<dialog
+		bind:this={dialog}
+		aria-labelledby="new-account-title"
+		class="m-auto w-full max-w-lg rounded-lg border border-line bg-canvas p-6 text-slate-100 backdrop:bg-black/60"
+	>
+		<h2 id="new-account-title" class="text-lg font-semibold">New account</h2>
+		<p class="mt-1 text-xs text-slate-400">The person must change the temporary password the first time they sign in.</p>
+		<form {onsubmit} class="mt-6 space-y-5">
+			<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+				<div>
+					<label for="first-name" class={labelClass}>First name</label>
+					<input id="first-name" required maxlength="100" autocomplete="off" bind:value={form.firstName} class={inputClass} />
+				</div>
+				<div>
+					<label for="last-name" class={labelClass}>Last name</label>
+					<input id="last-name" required maxlength="100" autocomplete="off" bind:value={form.lastName} class={inputClass} />
+				</div>
 			</div>
 			<div>
-				<label for="last-name" class={labelClass}>Last name</label>
-				<input id="last-name" required maxlength="100" autocomplete="off" bind:value={form.lastName} class={inputClass} />
+				<label for="username" class={labelClass}>Username</label>
+				<input id="username" required maxlength="256" autocomplete="off" bind:value={form.username} class={inputClass} />
 			</div>
-		</div>
-		<div>
-			<label for="username" class={labelClass}>Username</label>
-			<input id="username" required maxlength="256" autocomplete="off" bind:value={form.username} class={inputClass} />
-		</div>
-		<div>
-			<label for="email" class={labelClass}>Email</label>
-			<input id="email" type="email" required maxlength="256" autocomplete="off" bind:value={form.email} class={inputClass} />
-		</div>
-		<PasswordField
-			id="temporary-password"
-			label="Temporary password"
-			placeholder="Share this with the person securely"
-			autocomplete="new-password"
-			bind:value={form.password}
-		/>
-		<p class="text-xs text-slate-400">Use at least 6 characters, including uppercase, lowercase, a number, and a symbol.</p>
+			<div>
+				<label for="email" class={labelClass}>Email</label>
+				<input id="email" type="email" required maxlength="256" autocomplete="off" bind:value={form.email} class={inputClass} />
+			</div>
+			<PasswordField
+				id="temporary-password"
+				label="Temporary password"
+				placeholder="Share this with the person securely"
+				autocomplete="new-password"
+				bind:value={form.password}
+			/>
+			<p class="text-xs text-slate-400">Use at least 6 characters, including uppercase, lowercase, a number, and a symbol.</p>
 
-		{#if error}<p class="text-sm text-rose-400" role="alert">{error}</p>{/if}
-		{#if created}
-			<p class="text-sm text-emerald-400" role="status">
-				Created {created}. They'll be asked to choose a new password when they sign in.
-			</p>
-		{/if}
+			{#if error}<p class="text-sm text-rose-400" role="alert">{error}</p>{/if}
 
-		<button
-			type="submit"
-			disabled={submitting}
-			class="flex h-9 items-center rounded-md bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
-		>
-			{submitting ? 'Creating account…' : 'Create account'}
-		</button>
-	</form>
+			<div class="flex justify-end gap-3">
+				<button type="button" onclick={() => dialog?.close()} class="{button} border border-line-strong text-slate-200 hover:bg-field">Cancel</button>
+				<button type="submit" disabled={submitting} class="{button} bg-accent text-on-accent hover:bg-accent-hover">
+					{submitting ? 'Creating account…' : 'Create account'}
+				</button>
+			</div>
+		</form>
+	</dialog>
 {/if}

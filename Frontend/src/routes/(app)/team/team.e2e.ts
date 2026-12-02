@@ -71,6 +71,60 @@ test('SuperAdmin edits, resets, disables, enables and deletes accounts', async (
 	]);
 });
 
+test('New account opens the form in a dialog, which closes once the account is created', async ({ page }) => {
+	await mockAccounts(page);
+	await page.goto(`${origin}/team`);
+	await expect(page.getByLabel('Username')).toBeHidden();
+
+	await page.getByRole('button', { name: 'New account' }).click();
+	const dialog = page.getByRole('dialog', { name: 'New account' });
+	await dialog.getByLabel('First name').fill('Sam');
+	await dialog.getByLabel('Last name').fill('Lee');
+	await dialog.getByLabel('Username').fill('sam');
+	await dialog.getByLabel('Email').fill('sam@chaoslab.test');
+	await dialog.getByLabel('Temporary password').fill('Tt3#temporary');
+	await dialog.getByRole('button', { name: 'Create account' }).click();
+
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('status')).toHaveText(/Created sam\./);
+
+	// The next account action replaces the message.
+	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
+	await page.getByRole('menuitem', { name: 'Enable account' }).click();
+	await expect(page.getByRole('status')).toBeHidden();
+});
+
+test('a refused new account reopens the dialog with its error if it was closed mid-request', async ({ page }) => {
+	await mockAccounts(page);
+	// Created before the route, so respond() works even if the handler has not run yet.
+	let respond!: () => void;
+	const gate = new Promise<void>((resolve) => (respond = resolve));
+	await page.route(/\/api\/users$/, async (route) => {
+		if (route.request().method() !== 'POST') return route.fallback();
+		await gate;
+		return route.fulfill({ status: 400, json: { errors: { username: ['Username sam is already taken.'] } } });
+	});
+	await page.goto(`${origin}/team`);
+	await page.getByRole('button', { name: 'New account' }).click();
+	const dialog = page.getByRole('dialog', { name: 'New account' });
+	await dialog.getByLabel('First name').fill('Sam');
+	await dialog.getByLabel('Last name').fill('Lee');
+	await dialog.getByLabel('Username').fill('sam');
+	await dialog.getByLabel('Email').fill('sam@chaoslab.test');
+	await dialog.getByLabel('Temporary password').fill('Tt3#temporary');
+	await dialog.getByRole('button', { name: 'Create account' }).click();
+	await expect(dialog.getByRole('button', { name: 'Creating account…' })).toBeVisible();
+
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	// No second form while the first request is in flight, so its result can't land on new input.
+	await expect(page.getByRole('button', { name: 'New account' })).toBeDisabled();
+	respond();
+
+	await expect(dialog.getByRole('alert')).toHaveText('Username sam is already taken.');
+	await expect(dialog.getByLabel('Username')).toHaveValue('sam');
+});
+
 test('a server refusal is shown above the list', async ({ page }) => {
 	await mockAccounts(page);
 	await page.route(/\/api\/users\/lee$/, (route) => route.fulfill({ status: 409, json: 'Lee Park is the only owner of Payments. Make someone else an owner first.' }));

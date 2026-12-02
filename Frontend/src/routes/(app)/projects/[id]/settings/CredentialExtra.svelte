@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import SecretInput from '$lib/components/SecretInput.svelte';
 	import { send } from '$lib/problem';
 
@@ -30,6 +31,10 @@
 		}
 		busy = false;
 	}
+	async function remove() {
+		if (await confirmAction(`Remove the ${title.toLowerCase()}?`, `It can't be recovered; adding it back means pasting it again. ${help}`, 'Remove'))
+			await act('DELETE');
+	}
 	const id = $derived(url.replace(/\W/g, '-'));
 </script>
 
@@ -44,7 +49,7 @@
 				<span class="font-mono text-slate-200">{savedUsername ? `${savedUsername} · ` : ''}{'•'.repeat(12)}{hint}</span>
 				{#if canEdit}
 					<button type="button" onclick={() => ((username = savedUsername ?? ''), (editing = true))} class="text-accent-ink hover:text-accent-ink-strong">Replace</button>
-					<button type="button" onclick={() => act('DELETE')} disabled={busy} class="text-accent-ink hover:text-accent-ink-strong">Remove</button>
+					<button type="button" onclick={remove} disabled={busy} class="text-accent-ink hover:text-accent-ink-strong">Remove</button>
 				{/if}
 			</div>
 		{:else if !editing}

@@ -156,6 +156,8 @@
 	}
 
 	async function updateHeader(row: GlobalHeader, method: 'PATCH' | 'DELETE') {
+		const body = `It stops being sent with scenario requests.${row.secret ? " Its secret value can't be recovered." : ''}`;
+		if (method === 'DELETE' && !(await confirmAction(`Remove header ${row.name}?`, body, 'Remove header'))) return;
 		headerError = (await send(`${api}/headers/${row.id}`, method, method === 'PATCH' ? { secret: true } : undefined)) ?? '';
 		if (!headerError) await invalidateAll();
 	}
@@ -328,7 +330,10 @@
 			<div class="flex flex-wrap items-start justify-between gap-4 p-6">
 				<div>{@render cardTitle('Global headers and test values', 'Sent with every scenario request. Values marked secret are encrypted like credentials.', icon.globe)}</div>
 				{#if canEdit && !adding}
-					<button type="button" onclick={() => ((adding = true), (headerError = ''))} disabled={!target} title={target ? undefined : 'Save a target API first'} class="h-9 rounded-md border border-line-strong px-4 text-[13px] hover:bg-line-faint disabled:opacity-50">+ Add header</button>
+					<div class="flex flex-col items-end gap-1">
+						<button type="button" onclick={() => ((adding = true), (headerError = ''))} disabled={!target} class="h-9 rounded-md border border-line-strong px-4 text-[13px] hover:bg-line-faint disabled:opacity-50">+ Add header</button>
+						{#if !target}<p class="text-[11px] text-slate-500">Save a target API first.</p>{/if}
+					</div>
 				{/if}
 			</div>
 
