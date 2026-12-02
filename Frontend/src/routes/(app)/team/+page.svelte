@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import type { UserRow } from '$lib/api';
+	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import PasswordField from '$lib/components/PasswordField.svelte';
 	import { initials } from '$lib/format';
 	import { send } from '$lib/problem';
@@ -47,13 +48,13 @@
 		busy = false;
 		return !listError;
 	}
-	function setDisabled(u: UserRow, disabled: boolean) {
-		if (disabled && !confirm(`Disable ${u.displayName}? They are signed out, and projects where they could see the simulator token get a new one. APIs using the old token stop reaching the simulator until they are updated.`))
-			return;
+	async function setDisabled(u: UserRow, disabled: boolean) {
+		const body = 'They are signed out, and projects where they could see the simulator token get a new one. APIs using the old token stop reaching the simulator until they are updated.';
+		if (disabled && !(await confirmAction(`Disable ${u.displayName}?`, body, 'Disable account'))) return;
 		run(`/api/users/${u.id}/disabled`, 'PUT', { disabled });
 	}
-	function remove(u: UserRow) {
-		if (confirm(`Delete ${u.displayName}? They are signed out and removed from every project. This can't be undone.`))
+	async function remove(u: UserRow) {
+		if (await confirmAction(`Delete ${u.displayName}?`, "They are signed out and removed from every project. This can't be undone.", 'Delete account'))
 			run(`/api/users/${u.id}`, 'DELETE');
 	}
 

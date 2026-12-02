@@ -111,12 +111,14 @@ test('an owner deletes one report version after confirming', async ({ page }) =>
 	await page.goto(`${origin}/projects/a/runs/r30`);
 
 	const reports = page.getByRole('region', { name: 'PDF reports' });
-	page.once('dialog', (dialog) => dialog.dismiss());
+	const prompt = page.getByRole('dialog', { name: 'Delete version 2 of this report?' });
 	await reports.getByRole('button', { name: 'Delete version 2' }).click();
+	await prompt.getByRole('button', { name: 'Go back' }).click();
+	await expect(prompt).toBeHidden();
 	await expect(reports.getByText(/^Version 2 ·/)).toBeVisible();
 
-	page.once('dialog', (dialog) => dialog.accept());
 	await reports.getByRole('button', { name: 'Delete version 2' }).click();
+	await prompt.getByRole('button', { name: 'Delete report' }).click();
 	await expect(reports.getByText(/^Version 2 ·/)).toHaveCount(0);
 	await expect(reports.getByText(/^Version 1 ·/)).toBeVisible();
 	expect(state.reports.map((r) => r.id)).toEqual(['rep1']);

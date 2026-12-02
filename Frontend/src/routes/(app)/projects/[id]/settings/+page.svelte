@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
 	import type { EnvironmentKind, GlobalHeader } from '$lib/api';
 	import { dateTime } from '$lib/format';
@@ -103,7 +104,7 @@
 	let tokenError = $state('');
 	let tokenReplaced = $state(false);
 	async function replaceToken() {
-		if (!confirm('Replace the simulator token? Calls to the old address stop working until your API is pointed at the new one.')) return;
+		if (!(await confirmAction('Replace the simulator token?', 'Calls to the old address stop working until your API is pointed at the new one.', 'Replace token'))) return;
 		tokenBusy = true;
 		tokenError = '';
 		tokenReplaced = false;

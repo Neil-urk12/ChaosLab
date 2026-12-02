@@ -32,7 +32,6 @@ async function mockAccounts(page: Page) {
 
 test('SuperAdmin edits, resets, disables, enables and deletes accounts', async ({ page }) => {
 	const sent = await mockAccounts(page);
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.goto(`${origin}/team`);
 	await expect(page.getByText('3 accounts')).toBeVisible();
 	await expect(page.getByRole('row', { name: /Lee Park/ }).getByText('Disabled')).toBeVisible();
@@ -55,10 +54,12 @@ test('SuperAdmin edits, resets, disables, enables and deletes accounts', async (
 
 	await page.getByRole('button', { name: 'Actions for Priya Nair' }).click();
 	await page.getByRole('menuitem', { name: 'Disable account' }).click();
+	await page.getByRole('dialog', { name: 'Disable Priya Nair?' }).getByRole('button', { name: 'Disable account' }).click();
 	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
 	await page.getByRole('menuitem', { name: 'Enable account' }).click();
 	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
 	await page.getByRole('menuitem', { name: 'Delete account' }).click();
+	await page.getByRole('dialog', { name: 'Delete Lee Park?' }).getByRole('button', { name: 'Delete account' }).click();
 
 	await expect.poll(() => sent.length).toBe(5);
 	expect(sent).toEqual([
@@ -73,10 +74,10 @@ test('SuperAdmin edits, resets, disables, enables and deletes accounts', async (
 test('a server refusal is shown above the list', async ({ page }) => {
 	await mockAccounts(page);
 	await page.route(/\/api\/users\/lee$/, (route) => route.fulfill({ status: 409, json: 'Lee Park is the only owner of Payments. Make someone else an owner first.' }));
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.goto(`${origin}/team`);
 	await page.getByRole('button', { name: 'Actions for Lee Park' }).click();
 	await page.getByRole('menuitem', { name: 'Delete account' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete account' }).click();
 	await expect(page.getByRole('alert')).toHaveText(/only owner of Payments/);
 });
 

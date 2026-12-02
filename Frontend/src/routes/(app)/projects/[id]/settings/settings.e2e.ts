@@ -136,8 +136,8 @@ test('replacing the simulator token and adding a header preserve unsaved target 
 	await expect(authorizedBox).not.toBeChecked();
 	await authorizedBox.check();
 
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.getByRole('button', { name: 'Replace token' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Replace token' }).click();
 
 	await expect(replaceRow.getByRole('status')).toHaveText("Token replaced. Update your API's setting to the new address.");
 	await expect(page.locator('code')).toHaveText(`/api/simulator/${newToken}`);
@@ -171,8 +171,8 @@ test('a failed token replacement shows its error next to Replace token instead o
 	);
 
 	await page.goto(`${origin}/projects/a/settings`);
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.getByRole('button', { name: 'Replace token' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Replace token' }).click();
 
 	const replaceRow = page.getByRole('button', { name: 'Replace token' }).locator('..');
 	const alert = replaceRow.getByRole('alert');

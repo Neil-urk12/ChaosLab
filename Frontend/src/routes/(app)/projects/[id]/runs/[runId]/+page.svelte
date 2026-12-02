@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { FeedRow, FindingOutcome, ReportRow, RunDetail, Severity } from '$lib/api';
+	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import RequestTimeline from '$lib/components/RequestTimeline.svelte';
 	import ScoreRing from '$lib/components/ScoreRing.svelte';
 	import { findingCategory, outcomeLabels, scoringCategoryLabels } from '$lib/findings';
@@ -189,7 +190,7 @@
 	let cancelling = $state(false);
 	let cancelError = $state<string | null>(null);
 	async function cancelRun() {
-		if (!confirm(`Cancel ${runLabel(run)}? Scenarios that haven't started won't run, and the run won't be scored.`)) return;
+		if (!(await confirmAction(`Cancel ${runLabel(run)}?`, "Scenarios that haven't started won't run, and the run won't be scored.", 'Cancel run'))) return;
 		cancelling = true;
 		cancelError = await send(`/api/projects/${project.id}/runs/${run.id}/cancel`, 'POST');
 		// On an error (the run may have just finished) refresh through poll, which tolerates an unreachable server.
@@ -225,7 +226,7 @@
 
 	let deleting = $state<string | null>(null);
 	async function deleteReport(report: ReportRow) {
-		if (!confirm(`Delete version ${report.version} of this report? Its PDF can't be recovered.`)) return;
+		if (!(await confirmAction(`Delete version ${report.version} of this report?`, "Its PDF can't be recovered.", 'Delete report'))) return;
 		deleting = report.id;
 		reportError = null;
 		const res = await fetch(`/api/projects/${project.id}/runs/${run.id}/reports/${report.id}`, { method: 'DELETE' }).catch(() => null);

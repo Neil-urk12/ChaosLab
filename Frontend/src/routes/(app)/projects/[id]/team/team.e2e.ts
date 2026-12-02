@@ -75,8 +75,8 @@ test('owner who removes themselves goes back to the project list', async ({ page
 
 	await page.goto(`${origin}/projects/a/team`);
 	await page.getByRole('button', { name: 'Actions for Maya Chen' }).click();
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.getByRole('menuitem', { name: 'Remove from project' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Leave project' }).click();
 	await expect(page).toHaveURL(`${origin}/projects`);
 });
 
@@ -89,15 +89,13 @@ test('dismissing the leave prompt keeps the owner on the team page', async ({ pa
 	});
 
 	await page.goto(`${origin}/projects/a/team`);
-	let prompt = '';
-	page.on('dialog', (dialog) => {
-		prompt = dialog.message();
-		return dialog.dismiss();
-	});
 	await page.getByRole('button', { name: 'Actions for Maya Chen' }).click();
 	await page.getByRole('menuitem', { name: 'Remove from project' }).click();
 
-	expect(prompt).toBe('Leave Payment Gateway? Another owner will have to add you back.');
+	const prompt = page.getByRole('dialog', { name: 'Leave Payment Gateway?' });
+	await expect(prompt).toContainText('Another owner will have to add you back.');
+	await page.keyboard.press('Escape');
+	await expect(prompt).toBeHidden();
 	await expect(page).toHaveURL(`${origin}/projects/a/team`);
 	expect(calls).toEqual([]);
 });

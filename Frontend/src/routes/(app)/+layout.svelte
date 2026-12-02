@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
 
   let { data, children } = $props();
 
@@ -251,3 +252,5 @@
     </main>
   </div>
 </div>
+
+<ConfirmDialog />

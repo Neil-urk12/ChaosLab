@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
+	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import type { MemberCandidate, ProjectMemberRow, ProjectRole } from '$lib/api';
 	import { initials } from '$lib/format';
 	import { send } from '$lib/problem';
@@ -43,7 +44,7 @@
 	async function remove(m: ProjectMemberRow) {
 		menuFor = null;
 		if (m.userId !== data.me.id) return run(`${api}/${m.userId}`, 'DELETE');
-		if (!confirm(`Leave ${project.name}? Another owner will have to add you back.`)) return;
+		if (!(await confirmAction(`Leave ${project.name}?`, 'Another owner will have to add you back.', 'Leave project'))) return;
 		// Leaving the project: its pages now 404 for you, so go back to the list instead of reloading.
 		busy = true;
 		error = await send(`${api}/${m.userId}`, 'DELETE');

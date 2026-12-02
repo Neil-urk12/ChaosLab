@@ -87,6 +87,11 @@ by date.
 
 ### Changed
 
+- Cancelling a run, deleting a report version, replacing the simulator token, leaving a
+  project, and disabling or deleting an account asked in an in-app dialog instead of the
+  browser's alert. Its confirm button names the action ("Cancel run"), and "Go back" or
+  Escape leaves things as they were.
+
 - The dev pod's backend applied pending database migrations at startup, as
   `compose.yaml` already did, so `make up` was enough on a fresh clone. Before, the
   backend restarted in a loop until `make migrate` and `make restart` were run, which

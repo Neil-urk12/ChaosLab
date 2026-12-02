@@ -91,8 +91,8 @@ test('running run shows progress, counts, the feed and the scenario in flight', 
 test('cancelling a run switches to its results page', async ({ page }) => {
 	const state = await mockRun(page);
 	await page.goto(`${origin}/projects/a/runs/r27`);
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('dialog', { name: 'Cancel RUN-027?' }).getByRole('button', { name: 'Cancel run' }).click();
 	await expect(page.getByRole('heading', { name: 'RUN-027 results' })).toBeVisible();
 	expect(state.cancelled).toBe(1);
 });
@@ -104,8 +104,8 @@ test('cancelling a run that just finished switches to its results page without w
 		state.cancelled++;
 		return route.fulfill({ status: 409, json: 'This run has already finished.' });
 	});
-	page.on('dialog', (dialog) => dialog.accept());
 	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('dialog', { name: 'Cancel RUN-027?' }).getByRole('button', { name: 'Cancel run' }).click();
 	await expect(page.getByRole('heading', { name: 'RUN-027 results' })).toBeVisible({ timeout: 2000 });
 });
 
