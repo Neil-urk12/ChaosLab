@@ -33,6 +33,7 @@
 	};
 
 	const owner = $derived(project.members.find((m) => m.role === 'Owner'));
+	const myRole = $derived(project.members.find((m) => m.userId === data.me.id)?.role);
 	const others = $derived(project.members.filter((m) => m !== owner));
 	const firstNames = $derived.by(() => {
 		const names = project.members.map((m) => m.displayName.split(/\s+/)[0]);
@@ -52,7 +53,7 @@
 
 <svelte:head><title>{project.name} · Chaos Lab</title></svelte:head>
 
-{#snippet panelHeader(title: string, subtitle: string, icon: string, action?: string)}
+{#snippet panelHeader(title: string, subtitle: string, icon: string, link?: { href: string; label: string })}
 	<div class="flex items-start justify-between gap-4">
 		<div class="min-w-0">
 			<h2 class="flex items-center gap-2 text-[15px] font-semibold">
@@ -61,8 +62,8 @@
 			</h2>
 			<p class="mt-1 text-xs text-slate-500">{subtitle}</p>
 		</div>
-		{#if action}
-			<button type="button" disabled title="Not available yet" class="shrink-0 text-xs text-slate-500">{action}</button>
+		{#if link}
+			<a href={link.href} class="shrink-0 text-xs text-accent-ink hover:text-accent-ink-strong">{link.label}</a>
 		{/if}
 	</div>
 {/snippet}
@@ -96,7 +97,7 @@
 			'Latest resilience score',
 			latest ? `Completed ${dateTime(latest.completedAt)}` : 'No scored test runs yet',
 			'<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
-			'View full report'
+			latest ? { href: `/projects/${project.id}/runs/${latest.runId}`, label: 'View full report' } : undefined
 		)}
 		{#if latest}
 			<div class="flex flex-wrap items-center gap-8">
@@ -153,7 +154,7 @@
 	</section>
 
 	<section class="flex flex-col gap-6 rounded-lg border border-line p-6">
-		{@render panelHeader('Recent findings', 'Prioritize issues from the latest run.', '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>', 'View all')}
+		{@render panelHeader('Recent findings', 'Prioritize issues from the latest run.', '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>', { href: `/projects/${project.id}/findings`, label: 'View all' })}
 		{#if project.findings.length}
 			<ul class="-mt-2 divide-y divide-line-faint">
 				{#each project.findings as finding (finding.id)}
@@ -175,7 +176,7 @@
 </div>
 
 <section class="mt-6 flex flex-col gap-6 rounded-lg border border-line p-6">
-	{@render panelHeader('Recent test runs', 'Execution history for this API project', '<path d="M7 5v14l11-7z"/>', 'View all runs')}
+	{@render panelHeader('Recent test runs', 'Execution history for this API project', '<path d="M7 5v14l11-7z"/>', { href: `/projects/${project.id}/runs`, label: 'View all runs' })}
 	{#if project.recentRuns.length}
 		<div class="-mx-6 overflow-x-auto">
 			<table class="w-full min-w-[52rem] text-left text-[13px]">
@@ -244,7 +245,7 @@
 			'Project team',
 			`${project.members.length} member${project.members.length === 1 ? ' has' : 's have'} access to ${project.name}.`,
 			'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 010 7M21 20c0-3-1.5-5-4-5.7"/>',
-			'Manage team'
+			{ href: `/projects/${project.id}/team`, label: myRole === 'Owner' ? 'Manage team' : 'View team' }
 		)}
 		<div class="flex items-center gap-4">
 			<div class="flex -space-x-2">

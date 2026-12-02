@@ -44,6 +44,10 @@ by date.
   column for Viewers on the API specification page, and "View in timeline" for a
   finding that passed or was inconclusive.
 
+- The project overview panel actions ("View all runs", "View all" findings, "View full
+  report" when a scored run exists, and "Manage team" or "View team") linked to their
+  pages instead of rendering as disabled placeholder buttons.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
