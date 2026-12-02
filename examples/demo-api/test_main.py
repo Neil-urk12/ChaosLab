@@ -60,6 +60,24 @@ def test_the_spec_gives_chaoslab_what_it_needs():
     assert "502" in spec["paths"]["/orders/{order_id}/quote"]["get"]["responses"]
 
 
+def test_jitter_delays_each_request_within_its_limit(monkeypatch):
+    delays = []
+
+    async def record(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(main, "sleep", record)
+    client.get("/orders/7", headers=auth("demo-token"))
+    assert delays == []  # off by default
+    monkeypatch.setattr(main, "JITTER_MS", 800)
+    for _ in range(20):
+        assert client.get("/orders/7", headers=auth("demo-token")).status_code == 200
+    assert len(delays) == 20 and all(0 <= d <= 0.8 for d in delays)
+    # The stand-in rates service is a separate dependency, so a quote isn't delayed twice.
+    assert client.get("/rates-service/rates/USD").status_code == 200
+    assert len(delays) == 20
+
+
 @pytest.mark.parametrize("path", ["/orders/7", "/reports", "/orders/7/quote"])
 def test_every_operation_requires_a_token(path):
     assert client.get(path).status_code == 401

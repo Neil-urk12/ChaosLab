@@ -9,6 +9,10 @@ by date.
 
 ### Added
 
+- The demo API took a `JITTER_MS` setting that delayed each request by a random 0 to
+  `JITTER_MS` milliseconds, so a run could be tried against response times that vary
+  like a real API's. It stayed off by default.
+
 - A run's results and its PDF report said, beside the score, how many failed and
   degraded findings there were of each severity, such as "1 Critical, 2 High". The
   score leaves severity out, so a Critical failure costs no more than any other

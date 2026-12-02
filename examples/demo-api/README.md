@@ -44,6 +44,13 @@ To let ChaosLab cut it:
 3. On the **Scenarios** tab, enable the Dependency failure scenario of `GET /orders/{order_id}/quote`. It starts
    disabled because it only works once the demo calls the simulator.
 
+### Timing variability
+
+The demo answers in a few milliseconds, every time. A real API doesn't. To check how ChaosLab's score holds up when
+response times vary, set `JITTER_MS` and each request waits a random 0 to `JITTER_MS` milliseconds first:
+`JITTER_MS=1500 .venv/bin/uvicorn main:app --port 8090`. Recovery requests are judged Degraded when they're more than
+three times slower than the baseline and over a second slower, so a value above 1000 can change outcomes between runs.
+
 ## Tokens
 
 | Bearer token | Meaning |

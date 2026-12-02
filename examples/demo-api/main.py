@@ -15,7 +15,9 @@ Weak, on purpose:
 
 import json
 import os
+import random
 import urllib.request
+from asyncio import sleep
 from typing import Annotated
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Path
@@ -26,6 +28,10 @@ PORT = int(os.environ.get("PORT", "8090"))
 # Where quotes get exchange rates. Point it at ChaosLab's simulator address to test the dependency path.
 RATES_URL = os.environ.get("RATES_URL", f"http://127.0.0.1:{PORT}/rates-service").rstrip("/")
 
+# Delays every request by a random 0 to JITTER_MS milliseconds, like a busy real API. 0 (the default) keeps it fast.
+# The stand-in rates service is left out: it plays a separate dependency, and a quote would otherwise wait twice.
+JITTER_MS = int(os.environ.get("JITTER_MS", "0"))
+
 TOKENS = {"demo-token": "full", "demo-viewer-token": "viewer"}
 EXPIRED = "demo-expired-token"
 
@@ -35,6 +41,15 @@ app = FastAPI(
     description="A small orders service with deliberate weak spots, for a first ChaosLab run. Never deploy it.",
     servers=[{"url": f"http://127.0.0.1:{PORT}"}],
 )
+
+
+@app.middleware("http")
+async def jitter(request, call_next):
+    if JITTER_MS > 0 and not request.url.path.startswith("/rates-service"):
+        await sleep(random.uniform(0, JITTER_MS) / 1000)
+    return await call_next(request)
+
+
 bearer = HTTPBearer(auto_error=False)
 orders: dict[int, dict] = {7: {"id": 7, "item": "keyboard", "quantity": 1}}
 order_keys: set[str] = set()
