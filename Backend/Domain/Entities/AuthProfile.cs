@@ -26,6 +26,8 @@ public class AuthProfile
     // Metadata
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    // Postgres xmin: a save of a profile someone else changed since it was read fails instead of overwriting (NEI-84).
+    public uint Version { get; set; }
 
     // Navigation properties
     public ApiEnvironment Environment { get; set; } = null!;

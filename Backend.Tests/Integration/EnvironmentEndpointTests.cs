@@ -398,6 +398,38 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal("key-1234", Assert.Single(request.Headers.GetValues("X-API-Key")));
     }
 
+    [Fact]
+    public async Task A_validation_that_finishes_after_someone_else_saved_the_credential_is_refused_instead_of_overwriting_it()
+    {
+        HttpClient? client = null;
+        string? url = null;
+        HttpStatusCode? replaced = null;
+        // While the validation waits for the target, another save replaces the token and label. Its status is checked
+        // below: an assertion here would fail on the listener's thread, unseen.
+        using var listener = StartTarget(out var baseUrl, async () =>
+            replaced = (await client!.PutAsJsonAsync($"{url}/credentials/bearerAuth",
+                new { authType = "Bearer", secret = "replaced-token-77aa", label = "replaced" })).StatusCode);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        using var disposeClient = client;
+        var projectId = await CreateProjectAsync(client);
+        url = $"/api/projects/{projectId}/environment";
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(url, Target(baseUrl))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{url}/credentials/bearerAuth",
+            new { authType = "Bearer", secret = Token, label = "original" })).StatusCode);
+
+        var validation = await client.PostAsync($"{url}/credentials/bearerAuth/validate", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, replaced);
+        Assert.Equal(HttpStatusCode.Conflict, validation.StatusCode);
+        Assert.Equal("Someone else changed this credential at the same time. Reload and try again.",
+            await validation.Content.ReadFromJsonAsync<string>());
+        // The other save is kept whole, and the old token's result is not recorded against the new one.
+        var credential = Assert.Single((await client.GetFromJsonAsync<GetEnvironment.Response>(url, Json))!.Schemes, s => s.Name == "bearerAuth").Credential!;
+        Assert.Equal(("77aa", "replaced", (bool?)null), (credential.Hint, credential.Label, credential.Valid));
+    }
+
     private static object Target(string baseUrl, bool authorized = true, int timeout = 30) =>
         new { baseUrl, kind = "Staging", requestTimeoutSeconds = timeout, verifyTls = true, authorized };
 
@@ -409,8 +441,8 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         return projectId;
     }
 
-    // A loopback target that answers 200 only to the expected bearer token.
-    private static HttpListener StartTarget(out string baseUrl)
+    // A loopback target that answers 200 only to the expected bearer token, after running onRequest if given.
+    private static HttpListener StartTarget(out string baseUrl, Func<Task>? onRequest = null)
     {
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
@@ -427,6 +459,8 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
                 HttpListenerContext context;
                 try { context = await listener.GetContextAsync(); }
                 catch (Exception) { return; }
+                if (onRequest is not null)
+                    await onRequest();
                 context.Response.StatusCode = context.Request.Headers["Authorization"] == $"Bearer {Token}" ? 200 : 401;
                 context.Response.Close();
             }

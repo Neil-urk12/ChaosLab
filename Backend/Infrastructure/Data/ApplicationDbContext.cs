@@ -121,6 +121,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.HasAlternateKey(x => new { x.Id, x.EnvironmentId });
             entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.Version).IsRowVersion();
             entity.HasOne(x => x.Environment).WithMany(x => x.AuthProfiles)
                 .HasForeignKey(x => x.EnvironmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(x => new { x.EnvironmentId, x.Name }).IsUnique();

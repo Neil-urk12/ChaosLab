@@ -131,6 +131,12 @@ by date.
   browser's alert. Its confirm button names the action ("Cancel run"), and "Go back" or
   Escape leaves things as they were.
 
+- Saving, validating or removing a target credential that someone else had changed since
+  it was read was refused with "Someone else changed this credential at the same time.
+  Reload and try again." Before, the later save wrote back what it had read: a validation
+  that finished after the token was replaced restored the old hint and label, dropped a
+  Basic username, and marked the new token valid on the old one's result.
+
 - The dev pod's backend applied pending database migrations at startup, as
   `compose.yaml` already did, so `make up` was enough on a fresh clone. Before, the
   backend restarted in a loop until `make migrate` and `make restart` were run, which

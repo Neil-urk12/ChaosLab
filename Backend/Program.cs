@@ -110,6 +110,21 @@ app.Use(async (context, next) =>
     app.Logger.LogInformation("{Method} {Path} {StatusCode} {ElapsedMs:0}ms", context.Request.Method, path,
         context.Response.StatusCode, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 });
+// A credential two people saved at once (NEI-84). Other rows also raise this when one was deleted underneath a save;
+// those stay 500s, since this message would be wrong for them.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (DbUpdateConcurrencyException exception) when (!context.Response.HasStarted
+        && exception.Entries.All(entry => entry.Entity is AuthProfile))
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync("Someone else changed this credential at the same time. Reload and try again.");
+    }
+});
 app.UseHttpsRedirection();
 // The built web app in wwwroot (only in the image; development uses Vite). Served before authentication, so no sign-in.
 // Default files serve "/", which the fallback's catch-all below does not match.
