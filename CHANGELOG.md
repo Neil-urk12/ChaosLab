@@ -24,6 +24,11 @@ by date.
 
 ### Changed
 
+- A re-imported spec gave a scenario its new default settings when nobody had edited
+  them. Before, every scenario kept its old settings, so a Duplicate Request scenario
+  generated without an idempotency key still sent none after the new spec declared an
+  `Idempotency-Key` header. A scenario someone edited still kept all of its settings.
+
 - A read sent three baseline requests instead of one, and its fault was judged against
   the slowest, or against one that failed. Before, one fast baseline could make a normal
   recovery look more than three times slower, so a target whose response times varied

@@ -104,8 +104,8 @@ public static class ScenarioGenerator
                 scenario.Parameters, scenario.IsDefaultEnabled, scenario.Invariants })
             .ToListAsync(cancellationToken);
         var previous = carried.ToDictionary(scenario => (scenario.HttpMethod, scenario.Path, scenario.ScenarioType));
-        // The previous spec's defaults, to tell a flag the user switched from one still at its default.
-        var previousDefaults = new Dictionary<(string, string, ScenarioType), bool>();
+        // The previous spec's defaults, to tell a flag or settings the user changed from ones still at their default.
+        var previousDefaults = new Dictionary<(string, string, ScenarioType), Plan>();
         if (previousSpecId is not null)
         {
             var previousRoot = await db.ApiSpecs.Where(spec => spec.Id == previousSpecId).Select(spec => spec.ParsedDocument)
@@ -113,7 +113,7 @@ public static class ScenarioGenerator
             foreach (var endpoint in await db.ApiEndpoints.AsNoTracking()
                 .Where(endpoint => endpoint.ApiSpecId == previousSpecId).ToListAsync(cancellationToken))
                 foreach (var plan in For(endpoint, previousRoot.RootElement))
-                    previousDefaults[(endpoint.HttpMethod, endpoint.Path, plan.Type)] = plan.Enabled;
+                    previousDefaults[(endpoint.HttpMethod, endpoint.Path, plan.Type)] = plan;
         }
         var used = await db.ScenarioExecutions
             .Where(execution => execution.Endpoint.ApiSpecId == specId)
@@ -133,16 +133,20 @@ public static class ScenarioGenerator
                 }
                 var key = (endpoint.HttpMethod, endpoint.Path, plan.Type);
                 var old = previous.GetValueOrDefault(key);
-                // A flag still at the previous spec's default was never switched, so it follows the new default.
-                var untouched = old is null || previousDefaults.TryGetValue(key, out var was) && was == old.IsDefaultEnabled;
+                var was = previousDefaults.GetValueOrDefault(key);
+                // A flag or settings still at the previous spec's default were never changed, so they follow the new
+                // default. Compared as JSON values: jsonb reorders keys.
+                var enabledUntouched = old is null || was is not null && was.Enabled == old.IsDefaultEnabled;
+                var parametersUntouched = old is null || was is not null
+                    && JsonElement.DeepEquals(old.Parameters.RootElement, JsonSerializer.SerializeToElement(was.Parameters));
                 db.ChaosScenarios.Add(new ChaosScenario
                 {
                     Id = Guid.NewGuid(),
                     EndpointId = endpoint.Id,
                     ScenarioType = plan.Type,
                     Reason = plan.Reason,
-                    Parameters = old?.Parameters ?? JsonSerializer.SerializeToDocument(plan.Parameters),
-                    IsDefaultEnabled = untouched ? plan.Enabled : old!.IsDefaultEnabled,
+                    Parameters = parametersUntouched ? JsonSerializer.SerializeToDocument(plan.Parameters) : old!.Parameters,
+                    IsDefaultEnabled = enabledUntouched ? plan.Enabled : old!.IsDefaultEnabled,
                     Invariants = old?.Invariants ?? JsonDocument.Parse("[]")
                 });
                 added++;

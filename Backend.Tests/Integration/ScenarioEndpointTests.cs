@@ -156,6 +156,36 @@ public sealed class ScenarioEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Re_import_gives_untouched_settings_the_new_default_and_keeps_edited_ones()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var withoutKey = Spec.Replace("""parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]""", "");
+        async Task<JsonElement> DuplicateAsync(Guid projectId) =>
+            (await client.GetFromJsonAsync<GetScenarios.Response>($"/api/projects/{projectId}/scenarios", Json))!
+                .Scenarios.Single(s => s.Type == ScenarioType.DuplicateRequest).Parameters;
+
+        var untouched = await ImportAsync(client, content: withoutKey);
+        await GenerateAsync(client, untouched);
+        Assert.Equal("none", (await DuplicateAsync(untouched)).GetProperty("key").GetString());
+        var edited = await ImportAsync(client, content: withoutKey);
+        await GenerateAsync(client, edited);
+        var scenarios = (await client.GetFromJsonAsync<GetScenarios.Response>($"/api/projects/{edited}/scenarios", Json))!.Scenarios;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(
+            $"/api/projects/{edited}/scenarios/{scenarios.Single(s => s.Type == ScenarioType.DuplicateRequest).Id}",
+            new { parameters = new { copies = 2, key = "none", delayMs = 50 } })).StatusCode);
+
+        // The new spec declares Idempotency-Key, so the default sends the same key twice.
+        await ImportAsync(client, untouched);
+        await ImportAsync(client, edited);
+
+        Assert.Equal("same", (await DuplicateAsync(untouched)).GetProperty("key").GetString());
+        var kept = await DuplicateAsync(edited);
+        Assert.Equal(("none", 50), (kept.GetProperty("key").GetString(), kept.GetProperty("delayMs").GetInt32()));
+    }
+
+    [Fact]
     public async Task Viewers_can_read_but_not_change_scenarios()
     {
         await using var database = await postgres.CreateDatabaseAsync();
