@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunFinding } from './api';
-import { findingCategory, findingDetail, findingsCsv } from './findings';
+import { findingCategory, findingDetail, findingsCsv, severityCounts } from './findings';
 
 const finding: RunFinding = {
 	id: '1', severity: 'Critical', outcome: 'Failed', pattern: 'Idempotency', category: null, httpMethod: 'POST', path: '/payments', executionId: 'e1', scenarioId: 's1',
@@ -17,6 +17,14 @@ describe('findings', () => {
 		expect(findingCategory(fallback)).toBe('Graceful degradation');
 		expect(findingDetail(finding)).toBe('Duplicate request');
 		expect(findingDetail({ ...finding, evidence: { detail: 'Latency +3000 ms' } })).toBe('Latency +3000 ms');
+	});
+
+	it('counts failed and degraded findings by severity, worst first, beside the score', () => {
+		const at = (severity: RunFinding['severity'], outcome: RunFinding['outcome']) => ({ ...finding, severity, outcome });
+		expect(severityCounts([at('High', 'Failed'), at('Critical', 'Failed'), at('High', 'Failed'), at('Medium', 'Degraded'),
+			at('Info', 'Passed'), at('Info', 'Inconclusive')]))
+			.toEqual([{ severity: 'Critical', count: 1 }, { severity: 'High', count: 2 }, { severity: 'Medium', count: 1 }]);
+		expect(severityCounts([at('Info', 'Passed')])).toEqual([]);
 	});
 
 	it('quotes CSV cells and defuses formulas', () => {

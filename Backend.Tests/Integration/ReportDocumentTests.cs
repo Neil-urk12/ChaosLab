@@ -53,4 +53,20 @@ public sealed class ReportDocumentTests
 
         Assert.Equal("%PDF"u8.ToArray(), pdf[..4]);
     }
+
+    // The score leaves severity out (PROJECT.md 25, decision 10), so the report states it beside the score.
+    [Fact]
+    public void Counts_failed_and_degraded_findings_by_severity_worst_first()
+    {
+        ListFindings.Row Finding(RecommendationSeverity severity, ResilienceFindingOutcome outcome) => new(Guid.NewGuid(), severity, outcome,
+            ResiliencePattern.Retry, ScoringCategory.Retry, "GET", "/orders", null, null, null, "", JsonSerializer.SerializeToElement(new { }), null);
+
+        Assert.Equal("Failed and degraded findings by severity: 1 Critical, 2 High, 1 Medium", ReportDocument.SeverityCounts(
+        [
+            Finding(RecommendationSeverity.High, ResilienceFindingOutcome.Failed), Finding(RecommendationSeverity.Medium, ResilienceFindingOutcome.Degraded),
+            Finding(RecommendationSeverity.Critical, ResilienceFindingOutcome.Failed), Finding(RecommendationSeverity.High, ResilienceFindingOutcome.Failed),
+            Finding(RecommendationSeverity.Info, ResilienceFindingOutcome.Passed), Finding(RecommendationSeverity.Info, ResilienceFindingOutcome.Inconclusive)
+        ]));
+        Assert.Null(ReportDocument.SeverityCounts([Finding(RecommendationSeverity.Info, ResilienceFindingOutcome.Passed)]));
+    }
 }

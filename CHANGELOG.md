@@ -7,6 +7,13 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- A run's results and its PDF report said, beside the score, how many failed and
+  degraded findings there were of each severity, such as "1 Critical, 2 High". The
+  score leaves severity out, so a Critical failure costs no more than any other
+  failure in its category; the counts make it visible next to the number.
+
 ### Changed
 
 - A Duplicate Request whose copies with the same idempotency key were all accepted was

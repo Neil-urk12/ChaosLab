@@ -5,7 +5,7 @@
 	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import RequestTimeline from '$lib/components/RequestTimeline.svelte';
 	import ScoreRing from '$lib/components/ScoreRing.svelte';
-	import { findingCategory, outcomeLabels, scoringCategoryLabels } from '$lib/findings';
+	import { findingCategory, outcomeLabels, scoringCategoryLabels, severityCounts } from '$lib/findings';
 	import { dateTime, duration, PLACEHOLDER, score, scoreLabel } from '$lib/format';
 	import { problemMessage, send } from '$lib/problem';
 	import { canStartRuns, clockDuration, describeEvent as event, feedResult, feedResultStyles, preciseClock as clock, remainingMs, rerunScenarioIds, runLabel, statusStyles, type FeedResult } from '$lib/runs';
@@ -32,6 +32,7 @@
 		] as const).map(([outcome, bar, tone]) => ({ label: outcomeLabels[outcome], value: count(outcome), bar, tone }))
 	);
 	const scored = $derived(count('Passed') + count('Degraded') + count('Failed'));
+	const severities = $derived(severityCounts(findings));
 	const inconclusive = $derived(count('Inconclusive'));
 	// Scores are shown as the backend stored them, never worked out here (PROJECT.md 14.3, rule 9).
 	const coverage = $derived(run.evidenceCoverage == null ? null : Math.round(run.evidenceCoverage));
@@ -448,6 +449,14 @@
 						</span>
 					{/if}
 				</p>
+				{#if severities.length}
+					<p class="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+						<span class="sr-only">Failed and degraded findings by severity:</span>
+						{#each severities as s (s.severity)}
+							<span class="rounded px-2 py-0.5 {severityStyles[s.severity]}">{s.count} {s.severity}</span>
+						{/each}
+					</p>
+				{/if}
 				<div class="mt-4 border-t border-line-faint pt-3">
 					<p class="flex justify-between text-xs text-slate-300"><span>Evidence coverage</span><span>{coverage == null ? PLACEHOLDER : `${coverage}%`}</span></p>
 					<div class="mt-2 h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">

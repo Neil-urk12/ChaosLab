@@ -93,6 +93,16 @@ public static class ReportDocument
             ("Scoring version", run.ScoringVersion)));
     }
 
+    // The score leaves severity out (PROJECT.md 25, decision 10), so it is stated beside the score: failed and degraded
+    // findings per severity, worst first, without the empty ones. Null when there are none.
+    public static string? SeverityCounts(IEnumerable<ListFindings.Row> findings)
+    {
+        var counts = findings.Where(finding => finding.Outcome is ResilienceFindingOutcome.Failed or ResilienceFindingOutcome.Degraded)
+            .GroupBy(finding => finding.Severity).OrderByDescending(group => group.Key)
+            .Select(group => $"{group.Count()} {group.Key}").ToList();
+        return counts.Count == 0 ? null : $"Failed and degraded findings by severity: {string.Join(", ", counts)}";
+    }
+
     private static void Scores(ColumnDescriptor column, ReportData data)
     {
         var run = data.Run;
@@ -122,6 +132,8 @@ public static class ReportDocument
         column.Item().Text(string.Join("   ", Enum.GetValues<ResilienceFindingOutcome>()
             .OrderBy(OutcomeRank)
             .Select(outcome => $"{OutcomeLabel(outcome)}: {counts.GetValueOrDefault(outcome)}")));
+        if (SeverityCounts(data.Findings) is { } severities)
+            column.Item().Text(severities);
 
         if (run.Categories is not { Count: > 0 } categories)
             return;

@@ -12,6 +12,14 @@ export const outcomeLabels: Record<FindingOutcome, string> = {
 // Highest first: table filter order and the severity sort.
 export const SEVERITIES: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Info'];
 
+// Shown beside the score, which leaves severity out (PROJECT.md 25, decision 10): how many failed and degraded
+// findings there are of each severity, worst first, without the empty ones.
+export const severityCounts = (findings: Pick<RunFinding, 'severity' | 'outcome'>[]) =>
+	SEVERITIES.map((severity) => ({
+		severity,
+		count: findings.filter((f) => f.severity === severity && (f.outcome === 'Failed' || f.outcome === 'Degraded')).length
+	})).filter((entry) => entry.count > 0);
+
 const categoryLabels: Record<ScoringCategory, string> = {
 	Timeout: 'Timeout',
 	Retry: 'Retry',
