@@ -18,6 +18,10 @@ by date.
   score leaves severity out, so a Critical failure costs no more than any other
   failure in its category; the counts make it visible next to the number.
 
+- A run's PDF report said, under Warnings and limitations, when the target rejected at
+  least half of its requests with 401 or 403, as the results page already did. Before,
+  someone reading only the PDF saw every finding as Inconclusive with no reason given.
+
 ### Changed
 
 - A read sent three baseline requests instead of one, and its fault was judged against

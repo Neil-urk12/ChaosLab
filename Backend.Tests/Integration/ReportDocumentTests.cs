@@ -69,4 +69,17 @@ public sealed class ReportDocumentTests
         ]));
         Assert.Null(ReportDocument.SeverityCounts([Finding(RecommendationSeverity.Info, ResilienceFindingOutcome.Passed)]));
     }
+
+    // Matches the results page: shown from half the requests rejected, never for a run with none.
+    [Theory]
+    [InlineData(6, 2, null)]
+    [InlineData(6, 3, "The target rejected 3 of 6 requests with 401 or 403, so most findings could not be judged. Check the credentials in the project's Settings.")]
+    [InlineData(0, 0, null)]
+    public void Notes_a_run_whose_requests_the_target_mostly_rejected(int requests, int rejected, string? expected)
+    {
+        var run = new GetRun.Response(Guid.NewGuid(), 1, TestRunStatus.Completed, "Staging", "Test User", DateTimeOffset.UnixEpoch, null, null,
+            0, 0, 0, null, null, null, [], "1.0", null, null, [], [], requests, rejected, null, null);
+
+        Assert.Equal(expected, ReportDocument.RejectedNote(run));
+    }
 }

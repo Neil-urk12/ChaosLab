@@ -103,6 +103,12 @@ public static class ReportDocument
         return counts.Count == 0 ? null : $"Failed and degraded findings by severity: {string.Join(", ", counts)}";
     }
 
+    // Same condition and sentence as the results page's note (runs/[runId]/+page.svelte). Null below half.
+    public static string? RejectedNote(GetRun.Response run) => run.RejectedRequests > 0 && run.RejectedRequests * 2 >= run.Requests
+        ? $"The target rejected {run.RejectedRequests} of {run.Requests} requests with 401 or 403, so most findings could not be "
+            + "judged. Check the credentials in the project's Settings."
+        : null;
+
     private static void Scores(ColumnDescriptor column, ReportData data)
     {
         var run = data.Run;
@@ -277,6 +283,8 @@ public static class ReportDocument
             notes.Add($"{problem.Count} scenario{(problem.Count == 1 ? " was" : "s were")} " +
                 $"{(problem.Status == ScenarioExecutionStatus.Skipped ? "skipped" : "stopped by a runner error")}: " +
                 $"{problem.Reason ?? "no reason recorded"}");
+        if (RejectedNote(run) is { } rejected)
+            notes.Add(rejected);
         var inconclusive = data.Findings.Count(finding => finding.Outcome == ResilienceFindingOutcome.Inconclusive);
         if (inconclusive > 0)
             notes.Add(inconclusive == 1
