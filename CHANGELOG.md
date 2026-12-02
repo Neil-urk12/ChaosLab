@@ -20,6 +20,12 @@ by date.
 
 ### Changed
 
+- A read sent three baseline requests instead of one, and its fault was judged against
+  the slowest, or against one that failed. Before, one fast baseline could make a normal
+  recovery look more than three times slower, so a target whose response times varied
+  got Degraded findings the fault did not cause. A write still sent one baseline, so a
+  target got no extra records.
+
 - A Duplicate Request whose copies with the same idempotency key were all accepted was
   judged by the record `id` each copy got back: the same `id` passed, since the target
   replayed the first result, and different ids were Degraded, with the ids in the

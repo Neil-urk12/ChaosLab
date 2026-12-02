@@ -96,7 +96,7 @@ One failure applied during a scenario execution, such as a delayed response or a
 _Avoid_: Error, chaos
 
 **Baseline**:
-A normal request, with no fault, whose result later requests are compared against. It is not a chaos primitive.
+A normal request, with no fault, whose result later requests are compared against. It is not a chaos primitive. A read sends three and is compared with the slowest.
 _Avoid_: Control request, warm-up
 
 **Recovery request**:

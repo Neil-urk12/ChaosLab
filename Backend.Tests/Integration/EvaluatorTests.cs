@@ -284,6 +284,26 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
+    public void Judges_against_the_slowest_baseline_sample_unless_one_failed()
+    {
+        Evaluator.Finding Judged(int? middle, long recoveryMs) =>
+            Evaluator.Evaluate(ScenarioType.TimeoutDrop, Parameters(new { mode = "drop" }), [],
+            [
+                Observation(1, "baseline", 200, durationMs: 100), Observation(2, "baseline", middle, durationMs: 900),
+                Observation(3, "baseline", 200, durationMs: 300),
+                Observation(4, "fault", null, outcome: ObservationOutcomeType.Dropped), Observation(5, "recovery", 200, durationMs: recoveryMs)
+            ]).Single();
+
+        // Against the first sample's 100 ms, 1500 ms would be Degraded; the slowest, 900 ms, shows it is the target's normal.
+        Assert.Equal(ResilienceFindingOutcome.Passed, Judged(200, 1500).Outcome);
+        var slow = Judged(200, 2800);
+        Assert.Equal(ResilienceFindingOutcome.Degraded, slow.Outcome);
+        Assert.EndsWith("was answered in 2800 ms, against 900 ms for the slowest baseline request", slow.Summary);
+        // One failed sample means the endpoint does not work reliably without a fault either.
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Judged(500, 1500).Outcome);
+    }
+
+    [Fact]
     public void Names_the_problem_behind_a_failed_or_degraded_finding_and_no_other()
     {
         Evaluator.Problem?[] Problems(ScenarioType type, object parameters, HttpObservation fault, int recovery = 200) =>

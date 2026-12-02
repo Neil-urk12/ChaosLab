@@ -103,20 +103,20 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         Assert.Equal(ScenarioExecutionStatus.Failed, executions[noExample].Status);
         Assert.Contains("\"sku\"", executions[noExample].FailureReason);
 
-        // Baseline, then the delayed request; both on the spec path, authenticated, with the example id filled in.
+        // A read's three baseline samples, then the delayed request; all on the spec path, authenticated, with the example id filled in.
         var latencyObservations = executions[latency].Observations.OrderBy(o => o.AttemptNo).ToList();
         Assert.Equal(ScenarioExecutionStatus.Completed, executions[latency].Status);
-        Assert.Equal([(1, 200), (2, 200)], latencyObservations.Select(o => (o.AttemptNo, o.UpstreamStatusCode ?? 0)));
+        Assert.Equal([(1, 200), (2, 200), (3, 200), (4, 200)], latencyObservations.Select(o => (o.AttemptNo, o.UpstreamStatusCode ?? 0)));
         Assert.All(latencyObservations, o => Assert.Equal(("GET", "/orders/{id}", ObservationOutcomeType.Forwarded),
             (o.RequestMethod, o.RequestPath, o.OutcomeType)));
-        Assert.Equal(10, latencyObservations[1].Metadata.RootElement.GetProperty("delayMs").GetInt32());
-        Assert.Equal("{\"id\":7}", latencyObservations[1].Metadata.RootElement.GetProperty("body").GetString());
+        Assert.Equal(10, latencyObservations[^1].Metadata.RootElement.GetProperty("delayMs").GetInt32());
+        Assert.Equal("{\"id\":7}", latencyObservations[^1].Metadata.RootElement.GetProperty("body").GetString());
 
         var dropObservations = executions[drop].Observations.OrderBy(o => o.AttemptNo).ToList();
-        // Baseline, the dropped request, then the recovery request that shows the target still answers.
-        Assert.Equal([ObservationOutcomeType.Forwarded, ObservationOutcomeType.Dropped, ObservationOutcomeType.Forwarded],
-            dropObservations.Select(o => o.OutcomeType));
-        Assert.Null(dropObservations[1].UpstreamStatusCode);
+        // Three baseline samples, the dropped request, then the recovery request that shows the target still answers.
+        Assert.Equal([ObservationOutcomeType.Forwarded, ObservationOutcomeType.Forwarded, ObservationOutcomeType.Forwarded,
+            ObservationOutcomeType.Dropped, ObservationOutcomeType.Forwarded], dropObservations.Select(o => o.OutcomeType));
+        Assert.Null(dropObservations[^2].UpstreamStatusCode);
 
         // Each scenario that ran was evaluated into one finding; the skipped and the failed one were not.
         var findings = await db.ResilienceFindings.AsNoTracking().Where(f => f.TestRunId == runId).ToDictionaryAsync(f => f.ScenarioExecutionId!.Value);
@@ -216,34 +216,35 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         var keys = received.Where(r => r.Method == "POST").Select(r => r.IdempotencyKey).ToList();
         Assert.Equal((4, 3), (keys.Count, keys.Count(key => key == retryKey.ToString())));
 
-        // 429 Throttle: 429 with Retry-After, then the request after the wait.
+        // 429 Throttle: 429 with Retry-After, then the request after the wait. Reads end with the fault and the recovery.
         var throttleRows = Of(throttle);
-        Assert.Equal((ObservationOutcomeType.ModifiedResponse, 200, 429), Seen(throttleRows[1]));
-        Assert.Equal("0", throttleRows[1].Metadata.RootElement.GetProperty("clientHeaders").GetProperty("Retry-After").GetString());
-        Assert.Equal("recovery", Text(throttleRows[2], "phase"));
+        Assert.Equal((ObservationOutcomeType.ModifiedResponse, 200, 429), Seen(throttleRows[^2]));
+        Assert.Equal("0", throttleRows[^2].Metadata.RootElement.GetProperty("clientHeaders").GetProperty("Retry-After").GetString());
+        Assert.Equal("recovery", Text(throttleRows[^1], "phase"));
 
-        // Malformed JSON and Empty Response: the target's body is kept, the runner's copy is cut in half or gone.
-        var malformedRow = Of(malformed)[1];
+        // Malformed JSON and Empty Response, which end with the fault: the target's body is kept, the runner's copy is cut in half or gone.
+        var malformedRow = Of(malformed)[^1];
         Assert.Equal((ObservationOutcomeType.ModifiedResponse, 200, 200), Seen(malformedRow));
         Assert.Equal(("{\"id\":7}", "{\"id"), (Text(malformedRow, "body"), Text(malformedRow, "clientBody")));
-        var emptyRow = Of(empty)[1];
+        var emptyRow = Of(empty)[^1];
         Assert.Equal((ObservationOutcomeType.ModifiedResponse, "{\"id\":7}", ""), (emptyRow.OutcomeType, Text(emptyRow, "body"), Text(emptyRow, "clientBody")));
 
         // Slow Drip: the whole body arrived, two bytes at a time with a pause after each read.
         var dripRows = Of(drip);
-        Assert.Equal((ObservationOutcomeType.ModifiedResponse, 200, 200), Seen(dripRows[1]));
-        Assert.Equal((8L, "{\"id\":7}", (string?)null), (dripRows[1].ResponseBytes, Text(dripRows[1], "body"), Text(dripRows[1], "clientBody")));
-        Assert.True(dripRows[1].DurationMs >= 15, $"The drip took {dripRows[1].DurationMs} ms.");
-        Assert.Equal("recovery", Text(dripRows[2], "phase"));
+        var dripRow = dripRows[^2];
+        Assert.Equal((ObservationOutcomeType.ModifiedResponse, 200, 200), Seen(dripRow));
+        Assert.Equal((8L, "{\"id\":7}", (string?)null), (dripRow.ResponseBytes, Text(dripRow, "body"), Text(dripRow, "clientBody")));
+        Assert.True(dripRow.DurationMs >= 15, $"The drip took {dripRow.DurationMs} ms.");
+        Assert.Equal("recovery", Text(dripRows[^1], "phase"));
 
         // Auth Expiry: the target got the altered credential and its real answer was recorded as it came.
         var expiredRows = Of(expired);
-        Assert.Equal(["baseline", "fault", "recovery"], expiredRows.Select(o => Text(o, "phase")));
+        Assert.Equal(["baseline", "baseline", "baseline", "fault", "recovery"], expiredRows.Select(o => Text(o, "phase")));
         Assert.Equal(("expired", "invalid", ObservationOutcomeType.Forwarded),
-            (Text(expiredRows[1], "credential"), Text(expiredRows[1], "sent"), expiredRows[1].OutcomeType));
+            (Text(expiredRows[^2], "credential"), Text(expiredRows[^2], "sent"), expiredRows[^2].OutcomeType));
         Assert.Equal("/v1/orders/7", Assert.Single(received, r => r.Authorization == $"Bearer {FaultInjector.InvalidCredential}").Path);
         var echoes = received.Where(r => r.Path == "/v1/echo").Select(r => r.Authorization).ToList();
-        Assert.Equal([$"Bearer {Token}", null, $"Bearer {Token}"], echoes);
+        Assert.Equal([$"Bearer {Token}", $"Bearer {Token}", $"Bearer {Token}", null, $"Bearer {Token}"], echoes);
     }
 
     [Fact]
@@ -470,11 +471,11 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
             var execution = executions[scenario];
             Assert.Equal(ScenarioExecutionStatus.Completed, execution.Status);
             var rows = execution.Observations.OrderBy(o => o.AttemptNo).ToList();
-            Assert.Equal(["baseline", "fault", "recovery"], rows.Select(o => o.Metadata.RootElement.GetProperty("phase").GetString()));
+            Assert.Equal(["baseline", "baseline", "baseline", "fault", "recovery"], rows.Select(o => o.Metadata.RootElement.GetProperty("phase").GetString()));
             // The runner's own requests are left alone: the fault was met by the target, not the runner.
             Assert.All(rows, o => Assert.Equal(ObservationOutcomeType.Forwarded, o.OutcomeType));
-            Assert.Equal(status, rows[1].UpstreamStatusCode);
-            var calls = rows[1].Metadata.RootElement.GetProperty("dependencyCalls").GetProperty("calls").EnumerateArray().ToList();
+            Assert.Equal(status, rows[^2].UpstreamStatusCode);
+            var calls = rows[^2].Metadata.RootElement.GetProperty("dependencyCalls").GetProperty("calls").EnumerateArray().ToList();
             Assert.All(calls, call => Assert.Equal(("GET", "/7"), (call.GetProperty("method").GetString(), call.GetProperty("path").GetString())));
             Assert.Equal(injected, calls.Select(call => call.GetProperty("injected").GetBoolean()));
             Assert.Equal(expected, findings.Where(f => f.ScenarioExecutionId == execution.Id).OrderBy(f => f.Category).Select(f => (f.Category, f.Outcome)));
@@ -618,10 +619,10 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
 
         Assert.True(await ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services).TickAsync(CancellationToken.None));
 
-        // Each faulted request carried the stored extra; the baseline and recovery kept the valid token.
-        Assert.Equal([$"Bearer {Token}", $"Bearer {expiredToken}", $"Bearer {Token}"],
-            received.Where(r => r.Path == "/v1/orders/7").Select(r => r.Authorization).Take(3));
-        Assert.Equal([$"Bearer {Token}", $"Bearer {viewerToken}", $"Bearer {Token}"],
+        // Each faulted request carried the stored extra; the three baseline samples and the recovery kept the valid token.
+        Assert.Equal([$"Bearer {Token}", $"Bearer {Token}", $"Bearer {Token}", $"Bearer {expiredToken}", $"Bearer {Token}"],
+            received.Where(r => r.Path == "/v1/orders/7").Select(r => r.Authorization).Take(5));
+        Assert.Equal([$"Bearer {Token}", $"Bearer {Token}", $"Bearer {Token}", $"Bearer {viewerToken}", $"Bearer {Token}"],
             received.Where(r => r.Path == "/v1/echo").Select(r => r.Authorization));
 
         await using var scope = factory.Services.CreateAsyncScope();
@@ -985,12 +986,13 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
             .Where(e => e.TestRunId == first).ToDictionaryAsync(e => e.ScenarioId);
         Assert.All(executions.Values, e => Assert.Equal(ScenarioExecutionStatus.Completed, e.Status));
 
-        // Baseline, then the request held open past the 1 s timeout, then the recovery request.
-        Assert.Equal([ObservationOutcomeType.Forwarded, ObservationOutcomeType.Timeout, ObservationOutcomeType.Forwarded],
+        // Three baseline samples, then the request held open past the 1 s timeout, then the recovery request.
+        Assert.Equal([ObservationOutcomeType.Forwarded, ObservationOutcomeType.Forwarded, ObservationOutcomeType.Forwarded,
+                ObservationOutcomeType.Timeout, ObservationOutcomeType.Forwarded],
             executions[hold].Observations.OrderBy(o => o.AttemptNo).Select(o => o.OutcomeType));
 
         // A body the target cuts off is the target's behaviour, recorded with its status, not a runner error.
-        Assert.Equal(2, executions[cut].Observations.Count);
+        Assert.Equal(4, executions[cut].Observations.Count);
         Assert.All(executions[cut].Observations, o => Assert.Equal(
             (ObservationOutcomeType.Forwarded, 200, "The target closed the connection before the response body ended."),
             (o.OutcomeType, o.UpstreamStatusCode ?? 0, o.ErrorType)));
@@ -1063,7 +1065,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         Assert.True(await executor.TickAsync(CancellationToken.None));
 
         var requests = received.Skip(sent).ToList();
-        Assert.Equal(2, requests.Count);
+        Assert.Equal(4, requests.Count);
         Assert.All(requests, r => Assert.Equal($"Bearer {Token}", r.Authorization));
     }
 
@@ -1130,7 +1132,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var execution = await db.ScenarioExecutions.AsNoTracking().Include(e => e.Observations).SingleAsync(e => e.TestRunId == runId);
-        Assert.Equal((ScenarioExecutionStatus.Completed, 2), (execution.Status, execution.Observations.Count));
+        Assert.Equal((ScenarioExecutionStatus.Completed, 4), (execution.Status, execution.Observations.Count));
         Assert.All(execution.Observations, o => Assert.Equal(
             (ObservationOutcomeType.Forwarded, 200, "The target closed the connection before the response body ended."),
             (o.OutcomeType, o.UpstreamStatusCode ?? 0, o.ErrorType)));
@@ -1165,7 +1167,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         await CreateRunAsync(client, projectId, [order]);
         Assert.True(await executor.TickAsync(CancellationToken.None));
         var partial = Orders(sent);
-        Assert.Equal(2, partial.Count);
+        Assert.Equal(4, partial.Count);
         Assert.All(partial, r => Assert.Equal(((string?)null, "?fields=all"), (r.Authorization, r.Query)));
 
         // With both stored, both go out, and the key joins the operation's own query instead of replacing it.
@@ -1175,7 +1177,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         await CreateRunAsync(client, projectId, [order]);
         Assert.True(await executor.TickAsync(CancellationToken.None));
         var full = Orders(sent);
-        Assert.Equal(2, full.Count);
+        Assert.Equal(4, full.Count);
         Assert.All(full, r => Assert.Equal(($"Bearer {Token}", "?fields=all&app_key=app-key-0123456789"), (r.Authorization, r.Query)));
     }
 
@@ -1226,7 +1228,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var observations = await db.HttpObservations.AsNoTracking().Where(o => o.ScenarioExecution.TestRunId == runId).ToListAsync();
-        Assert.Equal(2, observations.Count);
+        Assert.Equal(4, observations.Count);
         // The target echoed the Authorization header in the body and in a response header; neither copy is stored.
         Assert.All(observations, o =>
         {
@@ -1257,12 +1259,12 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var execution = await db.ScenarioExecutions.AsNoTracking().Include(e => e.Observations).SingleAsync(e => e.TestRunId == runId);
         // The target was reached, so this is its failure during the experiment, not a skipped scenario.
-        Assert.Equal((ScenarioExecutionStatus.Completed, 2), (execution.Status, execution.Observations.Count));
+        Assert.Equal((ScenarioExecutionStatus.Completed, 4), (execution.Status, execution.Observations.Count));
         Assert.All(execution.Observations, o => Assert.Equal(
             (ObservationOutcomeType.Forwarded, (int?)null, "The target accepted the connection but closed it without a valid response."),
             (o.OutcomeType, o.UpstreamStatusCode, o.ErrorType)));
         // One connection per stored request: the empty body kept the HTTP handler from re-sending them on its own.
-        Assert.Equal(2, unanswered.Count);
+        Assert.Equal(4, unanswered.Count);
         Assert.All(unanswered, head => Assert.Contains("Content-Length: 0", head));
     }
 
@@ -1288,7 +1290,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var observations = await db.HttpObservations.AsNoTracking().Where(o => o.ScenarioExecution.TestRunId == runId).ToListAsync();
-        Assert.Equal(2, observations.Count);
+        Assert.Equal(4, observations.Count);
         Assert.All(observations, o => Assert.Equal("{\"id\":7}", o.Metadata.RootElement.GetProperty("body").GetString()));
     }
 
@@ -1397,9 +1399,9 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         await SetParametersAsync(client, projectId, latency, new { delayMs = 0 });
         var runId = await CreateRunAsync(client, projectId, [latency], runnerRetries: 1);
 
-        // The first try's baseline goes through, then its faulted request hits a runner bug.
+        // The first try's three baseline samples go through, then its faulted request hits a runner bug.
         var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services,
-            new CrashingClients(factory.Services.GetRequiredService<IHttpMessageHandlerFactory>(), sent => sent == 2));
+            new CrashingClients(factory.Services.GetRequiredService<IHttpMessageHandlerFactory>(), sent => sent == 4));
         Assert.True(await executor.TickAsync(CancellationToken.None));
 
         await using var scope = factory.Services.CreateAsyncScope();
@@ -1407,7 +1409,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         var execution = await db.ScenarioExecutions.AsNoTracking().Include(e => e.Observations).SingleAsync(e => e.TestRunId == runId);
         Assert.Equal((ScenarioExecutionStatus.Completed, null), (execution.Status, execution.FailureReason));
         // The failed try's baseline is kept; the second try numbers its requests after it.
-        Assert.Equal([(1, 1), (2, 2), (3, 2)], execution.Observations.OrderBy(o => o.AttemptNo)
+        Assert.Equal([(1, 1), (2, 1), (3, 1), (4, 2), (5, 2), (6, 2), (7, 2)], execution.Observations.OrderBy(o => o.AttemptNo)
             .Select(o => (o.AttemptNo, o.Metadata.RootElement.GetProperty("runnerAttempt").GetInt32())));
         Assert.Single(await db.ResilienceFindings.AsNoTracking().Where(f => f.TestRunId == runId).ToListAsync());
         Assert.Equal(TestRunStatus.Completed, (await db.TestRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).Status);

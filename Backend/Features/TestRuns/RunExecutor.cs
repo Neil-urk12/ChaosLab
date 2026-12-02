@@ -15,8 +15,8 @@ namespace Backend.Features.TestRuns;
 // Background runner (FeaturesFlow 2.16, 2.17). Takes Queued runs oldest first and works through each run's scenario
 // executions, up to the run's concurrency at once, each endpoint's in order, then the writes one at a time
 // (ExecuteRunAsync); with a reset request, the target is reset before the run and before each step of a write. A scenario the runner
-// itself failed is tried again up to the run's runner retries. Each scenario sends an optional baseline request, then
-// the fault. Latency, Timeout / Drop and Duplicate Request are direct requests; 5xx Storm, 429 Throttle, Malformed JSON, Empty Response, Slow Drip and Auth Expiry go
+// itself failed is tried again up to the run's runner retries. Each scenario sends optional baseline requests (three for
+// a read, one for a write), then the fault. Latency, Timeout / Drop and Duplicate Request are direct requests; 5xx Storm, 429 Throttle, Malformed JSON, Empty Response, Slow Drip and Auth Expiry go
 // through the FaultInjector (PROJECT.md 10). Dependency failure, and those four injector faults when their path is the
 // dependency's, arm the DependencySimulator in the target's outbound path instead.
 // Every request is stored as an HttpObservation, and each completed scenario is evaluated into its findings
@@ -39,6 +39,7 @@ public sealed class RunExecutor(
     // How long an opened circuit breaker gets to close again, asked every BreakerPoll (PROJECT.md 12.3, decision 10).
     public static readonly TimeSpan BreakerWait = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan BreakerPoll = TimeSpan.FromSeconds(5);
+    private const int BaselineSamples = 3;
 
     private sealed record RunConfig(int Concurrency, bool BaselineRequests, int RunnerRetries, TargetConfig Target);
 
@@ -462,13 +463,21 @@ public sealed class RunExecutor(
         if (execution.ScenarioType == ScenarioType.Baseline
             || (context.Config.BaselineRequests && execution.ScenarioType != ScenarioType.DuplicateRequest))
         {
-            if (await ResetStepAsync() is { } resetFailed)
-                return (ScenarioExecutionStatus.Failed, resetFailed);
-            baseline = await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
-                new() { ["phase"] = "baseline" }, cancellationToken));
-            // An unreachable target means the experiment never ran (PROJECT.md 10.3): skipped, not the target's failure.
-            if (baseline.OutcomeType == ObservationOutcomeType.ConnectionError)
-                return (ScenarioExecutionStatus.Skipped, $"The target was unreachable: {baseline.ErrorType}");
+            // A read sends several samples, so one fast answer can't set the bar (PROJECT.md 26, open decision 19); a
+            // write sends one, so the target gets no extra records.
+            var samples = new List<HttpObservation>();
+            for (var count = CreateRun.IsStateChanging(execution.HttpMethod) ? 1 : BaselineSamples; samples.Count < count;)
+            {
+                if (await ResetStepAsync() is { } resetFailed)
+                    return (ScenarioExecutionStatus.Failed, resetFailed);
+                var sample = await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
+                    new() { ["phase"] = "baseline" }, cancellationToken));
+                // An unreachable target means the experiment never ran (PROJECT.md 10.3): skipped, not the target's failure.
+                if (sample.OutcomeType == ObservationOutcomeType.ConnectionError)
+                    return (ScenarioExecutionStatus.Skipped, $"The target was unreachable: {sample.ErrorType}");
+                samples.Add(sample);
+            }
+            baseline = Evaluator.Baseline(samples);
             if (execution.ScenarioType == ScenarioType.Baseline)
                 return (ScenarioExecutionStatus.Completed, null);
         }

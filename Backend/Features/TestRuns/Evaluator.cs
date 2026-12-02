@@ -55,7 +55,7 @@ public static class Evaluator
         ScenarioType type, JsonElement parameters, IReadOnlyList<Invariant> invariants, IReadOnlyList<HttpObservation> observations)
     {
         List<HttpObservation> In(string phase) => observations.Where(o => Phase(o) == phase).OrderBy(o => o.AttemptNo).ToList();
-        var baseline = In("baseline").FirstOrDefault();
+        var baseline = Baseline(In("baseline"));
         var faults = In("fault");
         // Only Dependency failure may send several, while a circuit breaker closes: the last shows how the target came back.
         var probe = In("recovery").LastOrDefault();
@@ -544,6 +544,11 @@ public static class Evaluator
 
     private static bool Succeeded(HttpObservation o) => o.UpstreamStatusCode < 400 && o.ErrorType is null;
 
+    // The baseline sample the fault is judged against (PROJECT.md 26, open decision 19): one that failed, so the finding
+    // is Inconclusive, otherwise the slowest, so one fast sample can't make a normal answer look slow.
+    public static HttpObservation? Baseline(IEnumerable<HttpObservation> samples) =>
+        samples.OrderBy(Succeeded).ThenByDescending(o => o.DurationMs).FirstOrDefault();
+
     // Judged on the target's own status, also where the injector showed the runner another one.
     private static bool Broke(HttpObservation o) => o.UpstreamStatusCode is null or >= 500;
 
@@ -595,7 +600,7 @@ public static class Evaluator
             return new(ResilienceFindingOutcome.Degraded, $"{what} was answered, but the response body was cut short", expected, seen,
                 "The endpoint answers under this condition, but not completely.", notProven, Problem: Problem.NotRecovered);
         if (baseline?.DurationMs is { } normal && subject.DurationMs is { } took && took > Math.Max(3 * normal, normal + SlowMarginMs))
-            return new(ResilienceFindingOutcome.Degraded, $"{what} was answered in {took} ms, against {normal} ms for the baseline", expected, seen,
+            return new(ResilienceFindingOutcome.Degraded, $"{what} was answered in {took} ms, against {normal} ms for the slowest baseline request", expected, seen,
                 "The endpoint answers under this condition, but much more slowly.", notProven, Problem: Problem.NotRecovered);
         return new(ResilienceFindingOutcome.Passed, $"{what} was answered normally", expected, seen,
             "The endpoint tolerates this condition.", notProven);
