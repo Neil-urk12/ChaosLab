@@ -372,7 +372,7 @@ Built-in rules cannot infer business-specific correctness. V1 supports **simple,
 - Invariants are evaluated by the evaluator against recorded observations. An optional read-back (verification) request can check resulting state.
 - A violated invariant makes the finding **Fail**. Results are stored with evidence and appear in the report.
 - Examples: a duplicate order request creates at most one order; repeating the same payment idempotency key yields at most one transaction; inventory never goes negative; the status code is one of an allowed set.
-- **[Proposed initial assertion types]:** status code in a set; response field equals / not below a value; record count after duplicate requests at most N; maximum duration in milliseconds; required header present. The final list is **[Open]**.
+- **Assertion types (final for V1, decided 2 December 2026):** status code in a set; response field equals a value; response field not below a value; record count after duplicate requests at most N; maximum duration in milliseconds; required header present. The read-back is one GET whose path may use `{{request.body.<field>}}` templates; a record count counts a top-level array, or the only array in a top-level object. See section 26.
 
 ---
 
@@ -410,7 +410,7 @@ The weights are fixed and recorded before evaluation as scoring version `1.0` (s
 8. Endpoint scores use the same method restricted to one endpoint.
 9. Only a run whose every scenario ran (status Completed) gets a stored score. Partially completed, failed, and cancelled runs are not scored, so they do not enter the score trend. Their results page and run history show them as not scored (no category breakdown, endpoint scores, or evidence coverage) instead of working out a provisional score; the scores shown always come from what the backend stored. Not Applicable findings count toward neither the score nor evidence coverage.
 
-How baselines affect evaluation, and whether severity caps the score (for example a Critical failure limiting the maximum), are **[Open]**.
+Severity does not change the score; the results page and the report show the failed and degraded findings per severity beside it. Baselines decide whether a fault's effect can be judged and what counts as slow (section 12.3, decision 11). Both decided 2 December 2026 (section 26).
 
 ## 14.4 Validation
 
@@ -429,6 +429,12 @@ The authorized test environment and the workloads the evaluation uses are open d
 - *Sensitivity:* each weak spot was fixed alone, as the README's sound version describes, and run once. Access check on `/reports`: 46.15, Authentication Failure 75 → 100 only. Timeout and 502 on the rates call: 69.23, Dependency Failure 0 → 100 and Graceful Degradation 0 → 50 (Fallback Failed → Degraded, since a fast 502 is not a fallback), both on the quote only. Replaying the first order for a repeated key: first 50.00, by dropping Idempotency from the score rather than passing it, because two 201 responses couldn't show whether one or two orders existed. After the "Duplicate Request record ids" decision (section 26, 2 December 2026), the same variant scores 57.69: Duplicate Request Passed, Idempotency 0 → 100 only, coverage unchanged. The original demo still scores 42.31.
 - *Raw metrics:* the target rejected 0 of 65 requests with 401 or 403 in every run. The 18 Inconclusive findings are the runner-path faults (Latency, Malformed JSON, Empty Response, 5xx Storm) and the Retry and Circuit Breaker signals of the Dependency failure, as the README says.
 - *For open decision 10:* the Critical access-control failure moves Authentication Failure from 100 to 75, which costs 3.8 points overall, the same as any one failure in that category.
+
+**Timing variability, 2 December 2026 (demo API with `JITTER_MS=1500`).** The same set-up, with the demo delaying each request by a random 0 to 1.5 s, so it behaves the same except for its response times. 6 runs.
+
+- *Repeatability:* the score ranged from 38.46 to 42.31 (spread 3.85): 42.31 twice, 40.38 once, 38.46 three times. Evidence coverage stayed 37.93% and the category breakdown changed only in Timeout (100 or 87.5) and Authentication Failure (75 or 62.5). 3 of 29 findings changed outcome, each from Passed to Degraded in some runs: Timeout / Drop on `GET /orders/{order_id}` (2 of 6 runs) and on `POST /orders` (1 of 6), and Authentication Expiry on `GET /orders/{order_id}` (1 of 6). Every other finding, including the four the README expects, kept its outcome in all 6 runs.
+- *Raw metrics:* the error rate was the same in every run: 0% of 25 baseline requests, 56% of 39 faulted requests (the faults themselves), 0% of 13 recovery requests. Medians were 0.5 to 1.1 s for baseline and 0.7 to 0.9 s for recovery, with baseline p95 1.7 to 2.5 s. So each lower score disagrees with the raw metrics, and each is explained by its Degraded finding: a recovery request of 1.2 to 1.5 s that met the slow rule (section 12.3, decision 11) only because its one baseline sample happened to be fast (140 to 244 ms). All four recoveries were within the target's own normal range.
+- *What it shows:* the score is repeatable while the target's timing stays below the slow rule's one-second margin, and under larger variability it reports Degraded for jitter that is not caused by the fault. The cause is the single baseline sample per scenario. See open decision 19.
 
 ---
 
@@ -595,7 +601,7 @@ Notable decisions already in the code:
 1. **Outcomes:** done. **NotApplicable** and **Degraded** are in both `ScenarioOutcome` and `ResilienceFindingOutcome`.
 2. **Category scores:** done, without a child table (decision of 1 December 2026, "Endpoint score columns"). `TestRun` stores its category breakdown in `CategoryScores` (jsonb) next to `EvidenceCoverage`. `EndpointResult` keeps the endpoint score in `OverallScore` and its category scores in `Evidence`; its five fixed pattern score columns and `Grade` are removed.
 3. **Categories and patterns:** done. `ResilienceFinding` stores its scoring category (`Category`, one of the eight) next to its pattern, and `ResiliencePattern` gained RateLimit, AuthenticationFailure, ResponseValidation, and DependencyFailure. CircuitBreaker and Fallback stay evidence signals.
-4. **Invariants:** replace the free-text `DeveloperInvariant` string with a structured assertion (JSONB `type` plus `params`) on `ChaosScenario` and its snapshot on `ScenarioExecution`; store per-run results as findings or finding evidence.
+4. **Invariants:** done. `ChaosScenario.Invariants` holds the structured assertions (`jsonb` list of `type`, `params` and an optional read-back), `ScenarioExecution.Invariants` keeps the snapshot, and the results are finding evidence. The free-text `DeveloperInvariant` is gone.
 5. **Failure classes:** rename `ObservationOutcomeType.ProxyError` to injector/runner wording, and make the three failure kinds in section 10.3 distinguishable (for example a runner-failure status versus a skipped execution with a recorded reason such as target unreachable).
 6. **Observation source:** document that observations can come from direct execution or the injector, not only a proxy.
 7. **Deletion rules:** keep historical test evidence protected from accidental cascade deletion.
@@ -686,8 +692,8 @@ The first end-to-end milestone (upload a spec, run one latency scenario through 
 
 **Next:**
 
-1. Validate the score as section 14.4 describes: repeated runs and seeded defects against an authorized test environment (open decision 18). First results against the demo API are in section 14.4 (2 December 2026): repeatable, and each fixed weak spot raises only its own category. Still to do: a target with real timing variability, and the raw-metrics comparison per run.
-2. Settle the open decisions in section 25, starting with those the code already answers: per-outcome points (9), severity caps (10), and the invariant types (11).
+1. Validate the score as section 14.4 describes: repeated runs and seeded defects against an authorized test environment (open decision 18). Results against the demo API are in section 14.4 (2 December 2026): repeatable, and each fixed weak spot raises only its own category; with 0 to 1.5 s of random response time the score spreads by 3.85 points through false Degraded findings from a single baseline sample (open decision 19). Still to do: a real target other than the demo.
+2. ~~Settle the open decisions the code already answers: per-outcome points (9), severity caps (10), and the invariant types (11).~~ Decided 2 December 2026 (section 26).
 3. Refinement found by running the pipeline against real targets.
 
 ---
@@ -710,9 +716,9 @@ The first end-to-end milestone (upload a spec, run one latency scenario through 
 **Evaluation and scoring**
 
 8. ~~Thresholds separating Pass, Degraded, and Fail per pattern.~~ Decided: the injector's and the simulator's faults on 16 and 25 November 2026, the direct-request faults on 28 November 2026 (section 12.3).
-9. Confirm per-outcome points (Pass 100, Degraded 50, Fail 0).
-10. Whether severity caps the score; how baselines affect evaluation.
-11. Final list of invariant assertion types and the read-back mechanism.
+9. ~~Confirm per-outcome points (Pass 100, Degraded 50, Fail 0).~~ Decided 2 December 2026: confirmed (section 26).
+10. ~~Whether severity caps the score; how baselines affect evaluation.~~ Decided 2 December 2026: severity stays out of the score and is shown beside it; baselines as section 12.3 decision 11 has them (section 26).
+11. ~~Final list of invariant assertion types and the read-back mechanism.~~ Decided 2 December 2026: the six types and the read-back as built (sections 13 and 26).
 12. ~~Score sensitivity, repeatability, and relation to raw metrics: validation plan.~~ Decided 30 November 2026: section 14.4.
 
 **Product**
@@ -729,6 +735,7 @@ The first end-to-end milestone (upload a spec, run one latency scenario through 
 
 17. Verify every academic reference (Owotogbe et al. 2024, Yang et al. 2024, Aktas et al. 2025 need full bibliographic entries).
 18. Define the authorized test environment, repeatable workloads, and usability tasks for evaluation.
+19. **[Proposed]** How the slow rule copes with a target whose response times vary. With 0 to 1.5 s of random delay on the demo API, 3 of 29 findings turned Degraded in some runs, because one fast baseline sample made a normal recovery look three times slower (section 14.4). Options: several baseline samples, judging against the slowest or a high percentile; a larger margin; or keeping the rule and reporting the spread, as section 14.4 already requires.
 
 ---
 
@@ -806,6 +813,10 @@ Decisions confirmed on 2 December 2026:
 |---|---|
 | Public site host (NEI-63) | GitHub Pages stays the official site, and `https://neil-urk12.github.io/ChaosLab/install.sh` stays the install script's address. The same build may also be deployed to Cloudflare Workers as static assets, as a second copy; it must be built without `BASE_PATH`, because the Pages build's `/ChaosLab` base breaks when served from the root. The site moves to Cloudflare only once the project has its own domain, so the install command changes once, to an address that won't change again. |
 | Duplicate Request record ids | When several copies with the same idempotency key are accepted, the evaluator compares the top-level `id` of each stored response body: the same `id` in every copy is Pass, since the target replayed the first result, and different ids are Degraded, since it likely created a record per copy. Not Fail, because some APIs put a request id at the top level, which differs even on a correct replay; a record-count invariant decides it either way. With an `id` missing from any accepted copy, or a body that isn't complete JSON (stored bodies stop at 16 KB), the finding stays Inconclusive and a record-count invariant still decides it. Copies without a key are not compared, because a record per copy is what the client asked for. Found by the score validation (section 14.4): a target that replays, which the IETF Idempotency-Key draft recommends, could only be Inconclusive, while one that rejects the repeat with 409 passed. Rejected: a read-back on the demo API that counts orders by item, because the run's other POST scenarios and earlier runs create orders with the same body, and read-back paths can't use the idempotency key. Not done yet: an id path for targets that nest the id or name it otherwise. |
+| Per-outcome points (open decision 9) | Confirmed as scoring version 1.0 has them: Pass 100, Degraded 50, Fail 0; Inconclusive and Not Applicable are not scored (section 14.3). The score validation (section 14.4) rebuilt every run's score exactly from these points and the weights. Rejected: another value for Degraded, which would need scoring version 1.1 and new validation runs, with no evidence for a better value. |
+| Severity and the score (open decision 10) | Severity does not cap, weight or otherwise change the score. The score says how resilient the API is across the eight categories; severity says what to fix first. Mixing them makes the score harder to trace to its findings (section 14.1). The run's results page and its PDF report show the failed and degraded findings per severity beside the score ("1 Critical, 2 High"), counted from the run's findings. Found by the score validation: the demo's Critical access-control failure cost 3.8 points, like any one failure in its category. Rejected: a cap (for example at most 49 with a Critical failure) and severity-weighted points, both needing scoring version 1.1, and the weighting breaking the plain mean per category. |
+| Baselines (open decision 10) | As built and in section 12.3 decision 11: baseline requests are on by default, one before the fault. A baseline that fails makes the finding Inconclusive; a request after the fault is slow when it takes more than three times the baseline and over one second longer; a 4xx after a successful baseline is Fail, and without a baseline it is Inconclusive. Duplicate Request sends no baseline. Turning baselines off leaves the slow rule out and judges a 4xx as Inconclusive. Rejected: making baselines mandatory, since nothing has shown a need. |
+| Invariant types and read-back (open decision 11) | The six types are final for V1: status code in a set, field equals, field not below, record count after duplicates (at most N), maximum duration, and required header. Each is validated in `ScenarioRules`, edited on the Scenarios page and checked by the evaluator. A read-back is one GET whose path may use `{{request.body.<field>}}`; a record count counts a top-level array or the only array in a top-level object, within the 16 KB stored body. Duplicate Request also compares record ids without any invariant (the "Duplicate Request record ids" decision). Deferred until a target needs them: `{{request.headers.*}}` templates in read-back paths, and configurable paths for the id and the records list. Rejected: JSONPath expressions and read-backs of several requests, beyond the V1 goal. |
 
 ---
 

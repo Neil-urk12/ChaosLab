@@ -234,7 +234,7 @@ Built as the project's Team tab. Only Owners add, remove, or change the role of 
 Built: invariants are saved on a scenario, snapshotted per execution, and checked by the evaluator (2.18). A read-back is a GET sent right after the scenario's requests; its path may use `{{request.body.<field>}}` templates filled from the request body that was sent. An invariant with a read-back is checked on the read-back's response, any other on every faulted request. The exception is Timeout / Drop: the runner ends the faulted request itself, so an invariant without a read-back has no response to check and is reported as not evaluated. The record count is the length of a top-level JSON array, or of the only array in a top-level object. An invariant that cannot be checked (no response, body not JSON, field missing) is reported as not evaluated and does not change the outcome.
 
 1. On a scenario, the user chooses Add invariant.
-2. Pick an assertion type and fill in its parameters. Examples: status code in a set, record count after duplicate requests at most N, a field never below a value, maximum duration, required header present. The final list of types is **[Open]**.
+2. Pick an assertion type and fill in its parameters: status code in a set, field equals a value, field not below a value, record count after duplicate requests at most N, maximum duration, or required header present. These six are final for V1 (PROJECT.md 26, 2 December 2026).
 3. Optionally define a read-back request used to verify resulting state.
 4. Save the invariant on the scenario. Each execution keeps a snapshot of it.
 
