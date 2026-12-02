@@ -7,6 +7,8 @@ by date.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
 ### Added
 
 - A run's results said when the target rejected at least half of its requests with 401
@@ -896,7 +898,8 @@ by date.
 - Makefile target to run the frontend dev server.
 - EF Core dependency.
 
-[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.4.0...v0.5.0
