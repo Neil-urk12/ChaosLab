@@ -626,69 +626,61 @@ Plans and scope are sized for a single developer.
 
 # 23. Current Project Status
 
-Updated from the repository (latest commit: "feat: light mode theme toggle", 8 November 2026).
+Updated from the repository on 2 December 2026. Releases and their changes are in `CHANGELOG.md`.
 
-**Phase:** planning and architecture complete enough to build; early implementation of the platform shell.
+**Phase:** the V1 pipeline (`Import → Discover → Generate → Execute → Observe → Evaluate → Report`) is built end to end, and every process in `FeaturesFlow.md` is tagged **[Done]**. The full pipeline has been run by hand against the demo API. What remains is refinement, the score validation in section 14.4, and the open decisions in section 25.
 
-**Implemented**
+**Implemented** (each process is described in `FeaturesFlow.md` section 2)
 
-- Instance setup: one-time setup link, `/install` page, transactional SuperAdmin creation.
-- Authentication: login (username or email), bearer token and refresh, `me`, change-password, logout, lockout, forced password change, with integration tests.
-- Projects: list, create (creator becomes Owner), get, and workspace overview endpoints.
-- Frontend: auth pages, session-guarded app shell, overview with score ring and trend, project list, project detail, light/dark theme.
-- Database: full EF Core model and initial migration for the entire planned pipeline (schema only).
-- Tooling: Podman pod, Makefile, environment templates.
+- Installation: a release image on GHCR (amd64 and arm64) run with `compose.yaml`, an install script, or from source with the Podman pod. The one-time setup link creates the SuperAdmin, who creates and manages the other accounts.
+- Authentication: login by username or email, cookie sessions for the web app, bearer and refresh tokens for API clients, lockout, required password change, logout.
+- Projects: create, list, detail, and members with the Owner, Editor, and Viewer roles.
+- Target: base URL and environment kind, connectivity check, custom headers, encrypted target credentials with optional expired and no-access credentials for Authentication Expiry, a reset request for stateful endpoints, and a dependency simulator whose token can be replaced.
+- OpenAPI: import by paste, upload, or URL, and updating an imported spec. Endpoints can be discovered, included or excluded, and marked as not to be tested, with saved test values per endpoint.
+- Scenarios: generated for the primitives in section 6 and for duplicate requests, reviewed before a run, with developer invariants and read-back requests.
+- Runs: configuration with concurrency up to five and confirmation of state-changing scenarios, a queued executor with baseline requests, the fault injector and dependency simulator, cancellation, and observation capture.
+- Results: findings with an outcome and severity (thresholds in section 12.3), the Resilience Score (scoring version 1.0) with category scores and evidence coverage, recommendations, the failure timeline, run history with run comparison and "Rerun failed", and PDF reports.
+- Clients: the SvelteKit web app, and the Expo mobile app, which only views results.
+- Public site: landing page and docs in `Website/`, deployed to GitHub Pages.
+- Demo API: `examples/demo-api/`, a FastAPI service with deliberate weak spots, to run a first test against.
+- Tests and CI: backend integration tests against PostgreSQL in Testcontainers; frontend unit tests, and Playwright E2E tests against a mocked API. A version tag runs the backend tests and the frontend checks before the image is published. Changes to `Website/` deploy the site. No CI runs on ordinary pushes.
 
-**Not yet built**
-
-- OpenAPI importer and endpoint discovery.
-- Environment and credential configuration.
-- Scenario generation and selection, including invariants.
-- Runner and fault injector.
-- Observation capture, evaluation, scoring.
-- Recommendations and PDF reports.
-- Mobile viewer.
-- CI.
-
-The earlier standalone HTML prototype demonstrates the workflow only. Its outcomes are simulated and it is not evidence that the engine exists.
+The earlier standalone HTML prototype only demonstrates the workflow. Its outcomes are simulated, and the evidence that the engine works is the implementation above.
 
 ---
 
 # 24. Development Priority
 
-Recommended order:
+Order followed:
 
 ```text
  1. Project setup                       (done)
- 2. Database foundation                 (done: schema; changes in 20.2 pending)
+ 2. Database foundation                 (done; 20.2 item 5, the ProxyError rename, is open)
  3. Instance setup, login, projects     (done)
- 4. OpenAPI importer
- 5. Endpoint discovery
- 6. Environment and credential configuration
- 7. Basic test runner (direct execution)
- 8. Fault injection proof of concept (timeout/drop, slow-drip, dependency failure)
- 9. Scenario generation
-10. Execution persistence
-11. Observation collection
-12. Evaluation engine and invariants
-13. Resilience scoring (scoring version 1.0)
-14. Result dashboard
-15. Recommendations
-16. PDF reports
-17. Mobile read-only viewer
-18. Refinement and testing
+ 4. OpenAPI importer                    (done)
+ 5. Endpoint discovery                  (done)
+ 6. Environment and credential configuration (done)
+ 7. Basic test runner (direct execution) (done)
+ 8. Fault injection proof of concept    (done)
+ 9. Scenario generation                 (done)
+10. Execution persistence               (done)
+11. Observation collection              (done)
+12. Evaluation engine and invariants    (done)
+13. Resilience scoring (scoring version 1.0) (done)
+14. Result dashboard                    (done)
+15. Recommendations                     (done)
+16. PDF reports                         (done)
+17. Mobile read-only viewer             (done)
+18. Refinement and testing              (in progress)
 ```
 
-Do not begin with the Resilience Score; reliable observations must exist first.
+The first end-to-end milestone (upload a spec, run one latency scenario through ChaosLab, display its result) was reached before the remaining primitives were added to the same pipeline. The score was built only after observations were reliable.
 
-**First end-to-end milestone:**
+**Next:**
 
-```text
-Upload OpenAPI → parse one endpoint → configure target API → generate latency scenario
-→ execute through ChaosLab → inject latency → capture timing → display result
-```
-
-Then add the remaining primitives to the same pipeline, starting with the straightforward ones (5xx, 429, malformed, empty, auth expiry) before the ones that need a proof of concept.
+1. Validate the score as section 14.4 describes: repeated runs and seeded defects against an authorized test environment (open decision 18; the demo API is a candidate).
+2. Settle the open decisions in section 25, starting with those the code already answers: per-outcome points (9), severity caps (10), and the invariant types (11).
+3. Refinement found by running the pipeline against real targets.
 
 ---
 
