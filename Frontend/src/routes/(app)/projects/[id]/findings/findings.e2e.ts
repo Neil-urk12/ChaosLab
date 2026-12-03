@@ -74,3 +74,20 @@ test('findings default to Fail and Degraded and show the first one in detail', a
 	await details.getByRole('button', { name: 'Close finding details' }).click();
 	await expect(details).toHaveCount(0);
 });
+
+test('findings table fits without horizontal scrolling across desktop and mobile viewports', async ({ page }) => {
+	for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720], [1024, 768], [768, 1024], [375, 812]] as const) {
+		await page.setViewportSize({ width, height });
+		await page.goto(`${origin}/projects/a/findings`);
+		await expect(page.locator('tbody tr')).toHaveCount(2);
+
+		const overflow = await page.evaluate(() => {
+			const wrapper = document.querySelector('table')?.parentElement;
+			return {
+				table: wrapper ? wrapper.scrollWidth - wrapper.clientWidth : -1,
+				page: document.documentElement.scrollWidth - document.documentElement.clientWidth
+			};
+		});
+		expect(overflow, `viewport ${width}x${height}`).toEqual({ table: 0, page: 0 });
+	}
+});

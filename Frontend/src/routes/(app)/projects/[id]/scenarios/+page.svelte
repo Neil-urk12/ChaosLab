@@ -29,7 +29,6 @@
 		bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
 		search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 		refresh: '<path d="M20 11a8 8 0 00-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0014.7 4.3L20 16M20 20v-4h-4"/>',
-		play: '<path d="M7 5v14l11-7z"/>',
 		close: '<path d="M6 6l12 12M18 6L6 18"/>',
 		alert: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>',
 		trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
@@ -231,15 +230,10 @@
 			{/if}
 		</p>
 	</div>
-	{#if data.list}
+	{#if data.list && canEdit && generated}
 		<div class="flex gap-3">
-			{#if canEdit && generated}
-				<button type="button" onclick={regenerate} disabled={regenerating} class="flex h-9 items-center gap-2 rounded-md border border-line-strong px-4 text-[13px] hover:bg-line-faint disabled:opacity-60">
-					{@render svg(icon.refresh)}{regenerating ? 'Regenerating…' : 'Regenerate'}
-				</button>
-			{/if}
-			<button type="button" disabled title="Running tests is not available yet" class="flex h-9 items-center gap-2 rounded-md bg-accent/50 px-4 text-[13px] font-semibold text-on-accent">
-				{@render svg(icon.play)}New test run
+			<button type="button" onclick={regenerate} disabled={regenerating} class="flex h-9 items-center gap-2 rounded-md border border-line-strong px-4 text-[13px] hover:bg-line-faint disabled:opacity-60">
+				{@render svg(icon.refresh)}{regenerating ? 'Regenerating…' : 'Regenerate'}
 			</button>
 		</div>
 	{/if}

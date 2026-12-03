@@ -118,8 +118,8 @@
 		</p>
 	</div>
 	{#if run}
-		<div class="flex flex-wrap gap-3">
-			<label class="min-w-60">
+		<div class="flex w-full flex-wrap gap-3 sm:w-auto">
+			<label class="min-w-0 flex-1 sm:min-w-60 sm:flex-initial">
 				<span class="sr-only">Test run</span>
 				<select value={run.id} onchange={(e) => goto(`?run=${e.currentTarget.value}`, { keepFocus: true, noScroll: true })} class={selectClass}>
 					{#each pickerRuns as option (option.id)}
@@ -192,34 +192,57 @@
 		</label>
 	</div>
 
-	<div class="mt-6 grid items-start gap-6 {selected ? 'xl:grid-cols-[minmax(0,1fr)_28rem]' : ''}">
+	<div class="mt-6 grid items-start gap-6 {selected ? 'xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]' : ''}">
 		{#if visible.length}
-			<div class="overflow-hidden rounded-lg border border-line">
+			<div class="@container min-w-0 overflow-hidden rounded-lg border border-line">
 				<div class="overflow-x-auto">
-					<table class="w-full min-w-[44rem] text-left text-[13px]">
+					<table class="w-full text-left text-[13px]">
 						<thead class="border-b border-line-faint text-[10px] tracking-wider text-slate-500 uppercase">
 							<tr>
-								{#each ['Severity', 'Outcome', 'Endpoint', 'Category', 'Summary'] as heading (heading)}
-									<th scope="col" class="px-4 py-4 font-semibold">{heading}</th>
-								{/each}
+								<th scope="col" class="px-3 py-3 font-semibold @[48rem]:px-4 @[48rem]:py-4">
+									<span class="@[44rem]:hidden">Status</span>
+									<span class="hidden @[44rem]:inline">Severity</span>
+								</th>
+								<th scope="col" class="hidden px-3 py-3 font-semibold @[44rem]:table-cell @[48rem]:px-4 @[48rem]:py-4">Outcome</th>
+								<th scope="col" class="px-3 py-3 font-semibold @[48rem]:px-4 @[48rem]:py-4">
+									<span class="@[30rem]:hidden">Finding</span>
+									<span class="hidden @[30rem]:inline">Endpoint</span>
+								</th>
+								<th scope="col" class="hidden px-3 py-3 font-semibold @[44rem]:table-cell @[48rem]:px-4 @[48rem]:py-4">Category</th>
+								<th scope="col" class="hidden px-3 py-3 font-semibold @[30rem]:table-cell @[48rem]:px-4 @[48rem]:py-4">Summary</th>
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-line-faint">
 							{#each visible as f (f.id)}
 								{@const current = selected?.id === f.id}
+								{@const detailText = findingDetail(f)}
+								{@const categoryName = findingCategory(f)}
 								<tr class="cursor-pointer {current ? 'bg-field' : 'hover:bg-panel'}" onclick={() => (selectedId = f.id)}>
-									<td class="px-4 py-4"><span class="{chip} {severityStyles[f.severity]}">{f.severity}</span></td>
-									<td class="px-4 py-4">{@render outcomeChip(f.outcome)}</td>
-									<td class="px-4 py-4 whitespace-nowrap">
+									<td class="px-3 py-3.5 align-top @[44rem]:align-middle @[48rem]:px-4 @[48rem]:py-4">
+										<div class="flex flex-col items-start gap-1.5">
+											<span class="{chip} {severityStyles[f.severity]}">{f.severity}</span>
+											<div class="@[44rem]:hidden">{@render outcomeChip(f.outcome)}</div>
+										</div>
+									</td>
+									<td class="hidden px-3 py-3.5 @[44rem]:table-cell @[48rem]:px-4 @[48rem]:py-4">{@render outcomeChip(f.outcome)}</td>
+									<td class="min-w-0 px-3 py-3.5 align-top @[30rem]:min-w-36 @[44rem]:min-w-40 @[44rem]:align-middle @[48rem]:px-4 @[48rem]:py-4">
 										<!-- The row's button gives keyboard and screen-reader users the same selection as clicking the row. -->
 										<button type="button" aria-pressed={current} onclick={(e) => { e.stopPropagation(); selectedId = f.id; }} class="text-left text-slate-100 focus-visible:underline">
-											<span class="mr-2 text-[11px] font-semibold {methodTone(f.httpMethod)}">{f.httpMethod}</span>{' '}{f.path}
+											<span class="mr-2 whitespace-nowrap text-[11px] font-semibold {methodTone(f.httpMethod)}">{f.httpMethod}</span>{' '}<span class="[overflow-wrap:anywhere]">{f.path}</span>
 										</button>
+										<div class="mt-2 @[30rem]:hidden">
+											<p class="text-slate-100">{f.summary}</p>
+											<p class="mt-0.5 text-[11px] text-slate-500">{[detailText, categoryName].filter(Boolean).join(' · ')}</p>
+										</div>
 									</td>
-									<td class="px-4 py-4 text-slate-300">{findingCategory(f)}</td>
-									<td class="min-w-56 px-4 py-4">
+									<td class="hidden px-3 py-3.5 text-slate-300 @[44rem]:table-cell @[48rem]:px-4 @[48rem]:py-4">{categoryName}</td>
+									<td class="hidden px-3 py-3.5 align-top @[30rem]:table-cell @[44rem]:align-middle @[48rem]:px-4 @[48rem]:py-4">
 										<p class="text-slate-100">{f.summary}</p>
-										{#if findingDetail(f)}<p class="mt-0.5 text-[11px] text-slate-500">{findingDetail(f)}</p>{/if}
+										{#if detailText}
+											<p class="mt-0.5 text-[11px] text-slate-500">{detailText}<span class="@[44rem]:hidden"> · {categoryName}</span></p>
+										{:else}
+											<p class="mt-0.5 text-[11px] text-slate-500 @[44rem]:hidden">{categoryName}</p>
+										{/if}
 									</td>
 								</tr>
 							{/each}
@@ -247,7 +270,7 @@
 	{@const ev = f.evidence && typeof f.evidence === 'object' ? f.evidence : {}}
 	{@const facts = Array.isArray(ev.facts) ? ev.facts : []}
 	{@const notes = [['Observed', ev.interpretation?.observed], ['Suggests', ev.interpretation?.suggests], ['Not proven', ev.interpretation?.notProven]].filter(([, text]) => text)}
-	<aside aria-label="Finding details" class="rounded-lg border border-line bg-panel">
+	<aside aria-label="Finding details" class="min-w-0 rounded-lg border border-line bg-panel">
 		<header class="flex items-start justify-between gap-4 border-b border-line-faint px-5 py-4">
 			<div class="min-w-0">
 				<h3 class="text-[15px] font-semibold">{f.summary}</h3>
@@ -283,7 +306,7 @@
 						{#each facts as fact, i (i)}
 							<div class="flex justify-between gap-4">
 								<dt class="text-slate-400">{fact.label}</dt>
-								<dd class="text-right font-mono text-slate-200">{fact.value}</dd>
+								<dd class="min-w-0 break-words text-right font-mono text-slate-200">{fact.value}</dd>
 							</div>
 						{/each}
 					</dl>
@@ -293,10 +316,10 @@
 			{#if notes.length}
 				<section>
 					<h4 class="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">Interpretation</h4>
-					<dl class="mt-2 grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-[11px]">
+					<dl class="mt-2 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-[11px]">
 						{#each notes as [label, text] (label)}
 							<dt class="text-slate-400">{label}</dt>
-							<dd class={label === 'Not proven' ? 'text-slate-500' : 'text-slate-200'}>{text}</dd>
+							<dd class="min-w-0 break-words {label === 'Not proven' ? 'text-slate-500' : 'text-slate-200'}">{text}</dd>
 						{/each}
 					</dl>
 				</section>
@@ -319,7 +342,6 @@
 				{:else}
 					<p class="flex h-9 items-center text-[11px] text-slate-500">Only failed and degraded findings have a failure timeline.</p>
 				{/if}
-				<button type="button" disabled title="Rerunning scenarios is not available yet" class="h-9 rounded-md bg-accent/50 px-4 text-[13px] font-semibold text-on-accent">Rerun scenario</button>
 			</div>
 		</div>
 	</aside>

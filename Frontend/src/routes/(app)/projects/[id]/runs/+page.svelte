@@ -73,7 +73,14 @@
 	const selectClass =
 		'h-10 w-full rounded-md border border-line bg-panel pr-9 text-[13px] text-slate-200 focus:border-accent focus:ring-1 focus:ring-accent';
 	const checkboxClass = 'size-4 rounded border-line-strong bg-field text-accent checked:bg-current focus:ring-accent focus:ring-offset-0';
+	const cellPad = 'px-2 @[38rem]:px-2.5 @[56rem]:px-1.5 @[66rem]:px-2.5 @[75rem]:px-4';
 </script>
+
+{#snippet statusBadge(label: string, cls: string)}
+	<span class="inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] whitespace-nowrap {cls}">
+		<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>{label}
+	</span>
+{/snippet}
 
 {#snippet pageLink(target: number, label: string, ariaLabel: string)}
 	{#if target >= 1 && target <= pageCount}
@@ -135,12 +142,12 @@
 </div>
 
 {#if runs.length}
-	<div class="mt-6 overflow-hidden rounded-lg border border-line">
+	<div class="@container mt-6 overflow-hidden rounded-lg border border-line">
 		<div class="overflow-x-auto">
-			<table class="w-full min-w-[68rem] text-left text-[13px]">
+			<table class="w-full text-left text-[13px]">
 				<thead class="border-b border-line-faint text-[10px] tracking-wider text-slate-500 uppercase">
 					<tr>
-						<th scope="col" class="w-12 py-4 pl-5">
+						<th scope="col" class="w-9 py-3.5 pr-1.5 pl-3 @[38rem]:pl-4 @[56rem]:pl-3.5 @[75rem]:w-12 @[75rem]:py-4 @[75rem]:pr-2 @[75rem]:pl-5">
 							<input
 								type="checkbox"
 								aria-label="Select all runs on this page"
@@ -150,10 +157,16 @@
 								class={checkboxClass}
 							/>
 						</th>
-						{#each ['Run', 'Status', 'Environment', 'Started by', `Date${zone ? ` · ${zone}` : ''}`, 'Duration', 'Endpoints', 'Scenarios', 'Evidence coverage'] as heading (heading)}
-							<th scope="col" class="px-4 py-4 font-semibold">{heading}</th>
-						{/each}
-						<th scope="col" class="px-5 py-4 text-right font-semibold">Score</th>
+						<th scope="col" class="py-3.5 font-semibold @[75rem]:py-4 {cellPad}">Run</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[38rem]:table-cell @[75rem]:py-4 {cellPad}">Status</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[56rem]:table-cell @[75rem]:py-4 {cellPad}">Environment</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[56rem]:table-cell @[75rem]:py-4 {cellPad}">Started by</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[38rem]:table-cell @[75rem]:py-4 {cellPad}">Date{zone ? ` · ${zone}` : ''}</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[56rem]:table-cell @[75rem]:py-4 {cellPad}">Duration</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[56rem]:table-cell @[75rem]:py-4 {cellPad}">Endpoints</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[38rem]:table-cell @[75rem]:py-4 {cellPad}">Scenarios</th>
+						<th scope="col" class="hidden py-3.5 font-semibold @[56rem]:table-cell @[75rem]:py-4 {cellPad}">Evidence coverage</th>
+						<th scope="col" class="py-3.5 pr-3 pl-2 text-right font-semibold @[38rem]:pr-4 @[56rem]:pl-1.5 @[56rem]:pr-3.5 @[66rem]:px-2.5 @[75rem]:px-5 @[75rem]:py-4">Score</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-line-faint">
@@ -161,37 +174,56 @@
 						{@const [statusLabel, statusClass] = statusStyles[run.status]}
 						{@const checked = isSelected(run)}
 						{@const subtitle = note(run)}
+						{@const when = dateTime(run.startedAt ?? run.createdAt)}
+						{@const dur = duration(run.startedAt, run.completedAt ?? (run.status === 'Running' ? new Date().toISOString() : null))}
 						{@const change = run.score != null && run.previousScore != null ? Math.round(run.score - run.previousScore) : null}
 						<tr class={checked ? 'bg-panel' : 'hover:bg-panel'}>
-							<td class="py-4 pl-5">
+							<td class="py-3.5 pr-1.5 pl-3 align-top @[38rem]:pl-4 @[56rem]:align-middle @[56rem]:pl-3.5 @[75rem]:py-4 @[75rem]:pr-2 @[75rem]:pl-5">
 								<input type="checkbox" aria-label="Select {runLabel(run)}" {checked} onchange={(e) => toggle(run, e.currentTarget.checked)} class={checkboxClass} />
 							</td>
-							<td class="max-w-48 px-4 py-4">
-								<a href="/projects/{project.id}/runs/{run.id}" class="font-semibold text-accent-ink hover:text-accent-ink-strong">{runLabel(run)}</a>
-								{#if subtitle}<p class="truncate text-[11px] text-slate-500" title={subtitle}>{subtitle}</p>{/if}
+							<td class="min-w-0 py-3.5 align-top @[38rem]:max-w-48 @[56rem]:align-middle @[75rem]:py-4 {cellPad}">
+								<div class="flex flex-wrap items-center gap-2">
+									<a href="/projects/{project.id}/runs/{run.id}" class="font-semibold whitespace-nowrap text-accent-ink hover:text-accent-ink-strong">{runLabel(run)}</a>
+									<span class="@[38rem]:hidden">{@render statusBadge(statusLabel, statusClass)}</span>
+								</div>
+								{#if subtitle}<p class="mt-0.5 truncate text-[11px] text-slate-500" title={subtitle}>{subtitle}</p>{/if}
+								<p class="mt-1 hidden text-[11px] text-slate-400 @[38rem]:block @[56rem]:hidden">{run.environmentName} · {run.requestedBy}</p>
+								<div class="mt-1.5 space-y-0.5 text-[11px] text-slate-400 @[38rem]:hidden">
+									<p>{run.environmentName} · {run.requestedBy}</p>
+									<p>{when} · {dur}</p>
+									<p>
+										{run.endpointsTested} endpoint{run.endpointsTested === 1 ? '' : 's'} · {run.completedScenarios} / {run.totalScenarios}{#if run.failedScenarios}<span class="text-rose-300">{' '}· {run.failedScenarios} failed</span>{/if}{#if run.evidenceCoverage != null && !active(run)}{' '}· {run.evidenceCoverage}% cov{/if}
+									</p>
+								</div>
 							</td>
-							<td class="px-4 py-4">
-								<span class="inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] whitespace-nowrap {statusClass}">
-									<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>{statusLabel}
-								</span>
+							<td class="hidden py-3.5 @[38rem]:table-cell @[75rem]:py-4 {cellPad}">
+								{@render statusBadge(statusLabel, statusClass)}
 							</td>
-							<td class="px-4 py-4 text-slate-300">{run.environmentName}</td>
-							<td class="px-4 py-4 text-slate-300">{run.requestedBy}</td>
-							<td class="px-4 py-4 whitespace-nowrap text-slate-300">{dateTime(run.startedAt ?? run.createdAt)}</td>
-							<td class="px-4 py-4 text-slate-300">{duration(run.startedAt, run.completedAt ?? (run.status === 'Running' ? new Date().toISOString() : null))}</td>
-							<td class="px-4 py-4 text-slate-300">{run.endpointsTested}</td>
-							<td class="px-4 py-4 whitespace-nowrap text-slate-300">{run.completedScenarios} / {run.totalScenarios}{#if run.failedScenarios}<span class="text-rose-300"> · {run.failedScenarios} failed</span>{/if}</td>
-							<td class="px-4 py-4 text-slate-300">
+							<td class="hidden py-3.5 text-slate-300 @[56rem]:table-cell @[75rem]:py-4 {cellPad}">{run.environmentName}</td>
+							<td class="hidden py-3.5 text-slate-300 @[56rem]:table-cell @[75rem]:py-4 {cellPad}">{run.requestedBy}</td>
+							<td class="hidden py-3.5 text-slate-300 @[38rem]:table-cell @[68rem]:whitespace-nowrap @[75rem]:py-4 {cellPad}">
+								<p>{when}</p>
+								<p class="mt-0.5 text-[11px] text-slate-500 @[56rem]:hidden">{dur}</p>
+							</td>
+							<td class="hidden py-3.5 whitespace-nowrap text-slate-300 @[56rem]:table-cell @[75rem]:py-4 {cellPad}">{dur}</td>
+							<td class="hidden py-3.5 text-slate-300 @[56rem]:table-cell @[75rem]:py-4 {cellPad}">{run.endpointsTested}</td>
+							<td class="hidden py-3.5 whitespace-nowrap text-slate-300 @[38rem]:table-cell @[75rem]:py-4 {cellPad}">
+								<p>{run.completedScenarios} / {run.totalScenarios}{#if run.failedScenarios}<span class="text-rose-300">{' '}· {run.failedScenarios} failed</span>{/if}</p>
+								<p class="mt-0.5 text-[11px] text-slate-500 @[56rem]:hidden">
+									{run.endpointsTested} ep{#if run.evidenceCoverage != null && !active(run)}{' '}· {run.evidenceCoverage}% cov{/if}
+								</p>
+							</td>
+							<td class="hidden py-3.5 text-slate-300 @[56rem]:table-cell @[75rem]:py-4 {cellPad}">
 								{#if run.evidenceCoverage != null && !active(run)}
 									<span class="flex items-center gap-2">
-										<span class="h-1 w-16 overflow-hidden rounded-full bg-line" aria-hidden="true">
+										<span class="h-1 w-8 overflow-hidden rounded-full bg-line @[68rem]:w-12 @[75rem]:w-16" aria-hidden="true">
 											<span class="block h-full rounded-full {coverageBar(run.evidenceCoverage)}" style:width="{run.evidenceCoverage}%"></span>
 										</span>
 										{run.evidenceCoverage}%
 									</span>
 								{:else}<span class="text-slate-500">{PLACEHOLDER}</span>{/if}
 							</td>
-							<td class="px-5 py-4 text-right whitespace-nowrap">
+							<td class="py-3.5 pr-3 pl-2 text-right align-top whitespace-nowrap @[38rem]:pr-4 @[56rem]:align-middle @[56rem]:pl-1.5 @[56rem]:pr-3.5 @[66rem]:px-2.5 @[75rem]:px-5 @[75rem]:py-4">
 								{#if run.status === 'Completed' && run.score != null}
 									{#if change}
 										<span class="mr-1 text-[11px] {change > 0 ? 'text-emerald-400' : 'text-rose-400'}">{change > 0 ? '+' : ''}{change}</span>

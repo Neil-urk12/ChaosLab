@@ -55,18 +55,6 @@
     "/projects": data.overview.projectCount,
   });
 
-  // Search and notifications have no backend yet; shown disabled as placeholders.
-  const placeholders = [
-    {
-      label: "Search",
-      icon: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
-    },
-    {
-      label: "Notifications",
-      icon: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0"/>',
-    },
-  ];
-
   // app.html sets the initial theme before paint; this only flips and remembers it.
   let theme = $state(document.documentElement.dataset.theme ?? "dark");
   function toggleTheme() {
@@ -155,31 +143,33 @@
 
   <div class="flex min-w-0 flex-1 flex-col">
     <header
-      class="flex h-16 items-center justify-between border-b border-line-faint px-6 lg:px-8"
+      class="flex h-16 items-center border-b border-line-faint px-4 sm:px-6 lg:px-8"
     >
-      <nav
-        aria-label="Breadcrumb"
-        class="min-w-0 truncate text-[13px] text-slate-500"
+      <div
+        class="mx-auto flex w-full max-w-[110rem] items-center justify-between gap-4"
       >
-        Workspace <span aria-hidden="true">/</span>
-        {#if page.data.project}
-          <a href={current?.href} class="hover:text-slate-200"
-            >{current?.label}</a
-          >
-          <span aria-hidden="true">/</span>
-          <span class="text-slate-200">{page.data.project.name}</span>
-        {:else}
-          <span class="text-slate-200">{current?.label}</span>
-        {/if}
-      </nav>
-      <div class="flex items-center gap-4">
-        {#each placeholders as item (item.label)}
+        <nav
+          aria-label="Breadcrumb"
+          class="min-w-0 truncate text-[13px] text-slate-500"
+        >
+          Workspace <span aria-hidden="true">/</span>
+          {#if page.data.project}
+            <a href={current?.href} class="hover:text-slate-200"
+              >{current?.label}</a
+            >
+            <span aria-hidden="true">/</span>
+            <span class="text-slate-200">{page.data.project.name}</span>
+          {:else}
+            <span class="text-slate-200">{current?.label}</span>
+          {/if}
+        </nav>
+        <div class="flex shrink-0 items-center gap-4">
           <button
             type="button"
-            disabled
-            title="{item.label} is not available yet"
-            aria-label={item.label}
-            class="hidden rounded-md p-1.5 text-slate-600 sm:block"
+            onclick={toggleTheme}
+            class="rounded-md p-1.5 text-slate-400 hover:text-slate-100"
+            aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+            title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
           >
             <svg
               viewBox="0 0 24 24"
@@ -189,65 +179,47 @@
               stroke-width="1.6"
               stroke-linecap="round"
               stroke-linejoin="round"
-              aria-hidden="true">{@html item.icon}</svg
+              aria-hidden="true"
             >
+              {#if theme === "light"}
+                <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />
+              {:else}
+                <circle cx="12" cy="12" r="3.5" /><path
+                  d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"
+                />
+              {/if}
+            </svg>
           </button>
-        {/each}
-        <button
-          type="button"
-          onclick={toggleTheme}
-          class="rounded-md p-1.5 text-slate-400 hover:text-slate-100"
-          aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-          title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            class="size-5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <button
+            type="button"
+            onclick={logout}
+            class="rounded-md p-1.5 text-slate-400 hover:text-slate-100"
+            aria-label="Sign out"
           >
-            {#if theme === "light"}
-              <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />
-            {:else}
-              <circle cx="12" cy="12" r="3.5" /><path
-                d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"
+            <svg
+              viewBox="0 0 24 24"
+              class="size-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M14 4H6a1 1 0 00-1 1v14a1 1 0 001 1h8M10 12h10M17 9l3 3-3 3"
               />
-            {/if}
-          </svg>
-        </button>
-        <button
-          type="button"
-          onclick={logout}
-          class="rounded-md p-1.5 text-slate-400 hover:text-slate-100"
-          aria-label="Sign out"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            class="size-5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+            </svg>
+          </button>
+          <span
+            class="grid size-8 place-items-center rounded-full bg-accent-tint text-[11px] font-semibold text-accent-ink"
+            title={data.me.displayName}>{initials}</span
           >
-            <path
-              d="M14 4H6a1 1 0 00-1 1v14a1 1 0 001 1h8M10 12h10M17 9l3 3-3 3"
-            />
-          </svg>
-        </button>
-        <span
-          class="grid size-8 place-items-center rounded-full bg-accent-tint text-[11px] font-semibold text-accent-ink"
-          title={data.me.displayName}>{initials}</span
-        >
+        </div>
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-6xl px-4 py-10 lg:px-8">
+    <main class="mx-auto w-full max-w-[110rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
       {@render children()}
     </main>
   </div>

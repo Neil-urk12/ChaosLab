@@ -17,7 +17,6 @@
 	const canEdit = $derived(myRole === 'Owner' || myRole === 'Editor');
 
 	const icon = {
-		menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 		target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>',
 		lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
 		globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
@@ -26,14 +25,10 @@
 		info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
 	};
 	const sections = [
-		{ id: 'general', label: 'General', icon: icon.menu },
 		{ id: 'target', label: 'Target API', icon: icon.target },
 		{ id: 'credentials', label: 'Credentials', icon: icon.lock },
-		{ id: 'headers', label: 'Global headers', icon: icon.globe },
-		{ id: 'danger', label: 'Danger zone', icon: icon.trash }
+		{ id: 'headers', label: 'Global headers', icon: icon.globe }
 	];
-	// General and Danger zone are not built yet.
-	const built = ['target', 'credentials', 'headers'];
 	let section = $state('target');
 
 	// ---- Target ----
@@ -182,15 +177,10 @@
 <div class="mt-6 grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
 	<nav aria-label="Settings sections" class="rounded-lg border border-line p-2 lg:sticky lg:top-6">
 		{#each sections as item (item.id)}
-			{@const danger = item.id === 'danger'}
-			{#if built.includes(item.id)}
-				<a href="#{item.id}" onclick={() => (section = item.id)} aria-current={section === item.id ? 'true' : undefined}
-					class="flex items-center gap-3 rounded-md px-3 py-2 text-[13px] {section === item.id ? 'bg-accent-tint text-accent-ink-strong' : 'text-slate-300 hover:bg-line-faint'}">
-					{@render svg(item.icon)}{item.label}
-				</a>
-			{:else}
-				<span title="Not available yet" class="flex items-center gap-3 rounded-md px-3 py-2 text-[13px] {danger ? 'text-rose-400/60' : 'text-slate-500'}">{@render svg(item.icon)}{item.label}</span>
-			{/if}
+			<a href="#{item.id}" onclick={() => (section = item.id)} aria-current={section === item.id ? 'true' : undefined}
+				class="flex items-center gap-3 rounded-md px-3 py-2 text-[13px] {section === item.id ? 'bg-accent-tint text-accent-ink-strong' : 'text-slate-300 hover:bg-line-faint'}">
+				{@render svg(item.icon)}{item.label}
+			</a>
 		{/each}
 	</nav>
 

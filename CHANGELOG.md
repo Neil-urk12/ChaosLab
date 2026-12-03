@@ -57,6 +57,21 @@ by date.
   report" when a scored run exists, and "Manage team" or "View team") linked to their
   pages instead of rendering as disabled placeholder buttons.
 
+- The workspace content area widened from `max-w-6xl` to `max-w-[110rem]` aligned with
+  the top header, and the Findings and Test runs tables adapted to their container width
+  so they no longer scroll horizontally by default on desktop and fold secondary details
+  cleanly on smaller screens.
+
+### Removed
+
+- The web app no longer showed controls for features that were not built yet. They were
+  disabled placeholders that looked like broken buttons: the dashboard's "Last 30 days"
+  range and its Filter on recent test runs, the empty Recent activity panel, the
+  project actions menus (dashboard, Projects list and project header), Search and
+  Notifications in the top bar, "New test run" on the Scenarios page (Run Test in the
+  project header starts a run), "Rerun scenario" on a finding, and the General and
+  Danger zone sections of a project's Settings.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

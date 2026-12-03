@@ -69,7 +69,6 @@
 				Run Test
 			</a>
 		{/if}
-		<button type="button" disabled title="Project actions are not available yet" aria-label="Project actions" class="grid size-10 place-items-center rounded-md border border-line-strong text-slate-600">⋮</button>
 	</div>
 </header>
 

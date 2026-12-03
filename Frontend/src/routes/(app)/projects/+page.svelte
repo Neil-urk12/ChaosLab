@@ -157,7 +157,6 @@
 					{#each ['Project', 'Environment', 'Scenarios', 'Last run', 'Resilience score', 'Status'] as heading (heading)}
 						<th scope="col" class="px-5 py-4 font-semibold">{heading}</th>
 					{/each}
-					<th scope="col" class="px-5 py-4"><span class="sr-only">Actions</span></th>
 				</tr>
 			</thead>
 			<tbody class="divide-y divide-line-faint">
@@ -194,9 +193,6 @@
 							<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap {style.pill}">
 								<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>{projectStatus}
 							</span>
-						</td>
-						<td class="px-5 py-5 text-right">
-							<button type="button" disabled title="Project actions are not available yet" aria-label="Actions for {project.name}" class="text-slate-600">⋯</button>
 						</td>
 					</tr>
 				{/each}

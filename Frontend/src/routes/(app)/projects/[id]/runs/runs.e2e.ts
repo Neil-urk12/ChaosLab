@@ -274,3 +274,32 @@ test('a scenario of a finished run opens on its own, passing or not', async ({ p
 	await page.locator('#timeline').getByRole('button', { name: /Attempt 1/ }).click();
 	await expect(page.locator('#timeline-event').getByText('[]')).toBeVisible();
 });
+
+test('test runs table fits without horizontal scrolling across desktop and mobile viewports', async ({ page }) => {
+	await page.route(/\/api\/projects\/a\/runs\?/, (route) =>
+		route.fulfill({
+			json: {
+				total: 2, matched: 2, page: 1, pageSize: 20, environments: ['Production mirror', 'Test'], scoringVersions: ['1'],
+				runs: [
+					{ ...run('a', 30), environmentName: 'Test', failedScenarios: 2, evidenceCoverage: 36 },
+					{ ...run('a', 29), environmentName: 'Production mirror', status: 'PartiallyCompleted', score: null, evidenceCoverage: null }
+				]
+			}
+		})
+	);
+
+	for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720], [1024, 768], [768, 1024], [375, 812]] as const) {
+		await page.setViewportSize({ width, height });
+		await page.goto(`${origin}/projects/a/runs`);
+		await expect(page.locator('tbody tr')).toHaveCount(2);
+
+		const overflow = await page.evaluate(() => {
+			const wrapper = document.querySelector('table')?.parentElement;
+			return {
+				table: wrapper ? wrapper.scrollWidth - wrapper.clientWidth : -1,
+				page: document.documentElement.scrollWidth - document.documentElement.clientWidth
+			};
+		});
+		expect(overflow, `viewport ${width}x${height}`).toEqual({ table: 0, page: 0 });
+	}
+});

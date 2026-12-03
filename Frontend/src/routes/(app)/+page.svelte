@@ -145,9 +145,6 @@
 					: 'Score trend across your test runs',
 				'<circle cx="12" cy="12" r="8"/><path d="M8 14l3-3 2 2 3-4"/>'
 			)}
-			<button type="button" disabled title="Other ranges are not available yet" class="shrink-0 text-xs text-slate-500">
-				Last 30 days ▾
-			</button>
 		</div>
 		{#if overview.averageScore != null && label}
 			<div class="flex flex-wrap items-center gap-6">
@@ -212,9 +209,6 @@
 <section class="mt-6 flex flex-col gap-6 rounded-lg border border-line p-6">
 	<div class="flex items-start justify-between gap-4">
 		{@render panelHeader('Active & recent test runs', 'Monitor test execution across your environments', '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>')}
-		<div class="flex shrink-0 gap-4 text-xs">
-			<button type="button" disabled title="Filtering is not available yet" class="text-slate-500">Filter</button>
-		</div>
 	</div>
 	{#if overview.recentRuns.length}
 		<div class="-mx-6 overflow-x-auto">
@@ -257,7 +251,7 @@
 	{/if}
 </section>
 
-<div class="mt-6 grid gap-6 lg:grid-cols-[3fr_2fr]">
+<div class="mt-6 grid gap-6">
 	<section class="flex flex-col gap-6 rounded-lg border border-line p-6">
 		{@render panelHeader('Recent projects', 'Your most recently created API projects', '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/>', { href: '/projects', label: 'View projects' })}
 		{#if overview.recentProjects.length}
@@ -274,16 +268,11 @@
 							<p class="text-[11px] text-slate-500">{project.lastRunAt ? `Last scored · ${relative(project.lastRunAt)}` : 'Not tested yet'}</p>
 						</div>
 						<span class="w-8 shrink-0 text-[11px] text-slate-500" title="Open findings">⚠ {project.failedFindings}</span>
-						<button type="button" disabled title="Project actions are not available yet" aria-label="Project actions" class="shrink-0 text-slate-600">⋯</button>
 					</li>
 				{/each}
 			</ul>
 		{:else}
 			{@render empty('No projects yet. Create one to import an OpenAPI spec.')}
 		{/if}
-	</section>
-	<section class="flex flex-col gap-6 rounded-lg border border-line p-6">
-		{@render panelHeader('Recent activity', "What's happening in your workspace", '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>')}
-		{@render empty('Activity feed is not available yet.')}
 	</section>
 </div>
