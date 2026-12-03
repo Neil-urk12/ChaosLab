@@ -9,6 +9,11 @@ by date.
 
 ### Added
 
+- A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
+  demo API's spec, saved its target and token, generated and ran scenarios, then read
+  the findings and downloaded the PDF report. Ten users then read the project's pages
+  for 30 seconds, and the test failed if any check failed or reads got slow.
+
 - The demo API took a `JITTER_MS` setting that delayed each request by a random 0 to
   `JITTER_MS` milliseconds, so a run could be tried against response times that vary
   like a real API's. It stayed off by default.
