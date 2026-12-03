@@ -72,6 +72,12 @@ by date.
   project header starts a run), "Rerun scenario" on a finding, and the General and
   Danger zone sections of a project's Settings.
 
+### Fixed
+
+- Mobile: opening a run screen no longer crashed on Hermes with
+  `TypeError: undefined is not a function` when sorting findings, copying and sorting the
+  array with `[...findings].sort(...)` instead of `Array.prototype.toSorted`.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

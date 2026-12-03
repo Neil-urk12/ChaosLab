@@ -67,7 +67,7 @@ export default function Run() {
                 <Chip key={outcome} label={`${outcomeLabels[outcome]} ${count(outcome)}`} tone={resultTone(outcome)} />
               ))}
             </Row>
-            {findings.toSorted(worstFirst).map((finding) => (
+            {[...findings].sort(worstFirst).map((finding) => (
               <Card key={finding.id} label={finding.summary} onPress={() => router.push(`${here}/findings/${finding.id}`)}>
                 <Row>
                   <Chip label={outcomeLabels[finding.outcome]} tone={resultTone(finding.outcome)} />
