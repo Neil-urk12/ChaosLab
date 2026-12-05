@@ -609,7 +609,7 @@ Notable decisions already in the code:
 2. **Category scores:** done, without a child table (decision of 1 December 2026, "Endpoint score columns"). `TestRun` stores its category breakdown in `CategoryScores` (jsonb) next to `EvidenceCoverage`. `EndpointResult` keeps the endpoint score in `OverallScore` and its category scores in `Evidence`; its five fixed pattern score columns and `Grade` are removed.
 3. **Categories and patterns:** done. `ResilienceFinding` stores its scoring category (`Category`, one of the eight) next to its pattern, and `ResiliencePattern` gained RateLimit, AuthenticationFailure, ResponseValidation, and DependencyFailure. CircuitBreaker and Fallback stay evidence signals.
 4. **Invariants:** done. `ChaosScenario.Invariants` holds the structured assertions (`jsonb` list of `type`, `params` and an optional read-back), `ScenarioExecution.Invariants` keeps the snapshot, and the results are finding evidence. The free-text `DeveloperInvariant` is gone.
-5. **Failure classes:** rename `ObservationOutcomeType.ProxyError` to injector/runner wording, and make the three failure kinds in section 10.3 distinguishable (for example a runner-failure status versus a skipped execution with a recorded reason such as target unreachable).
+5. **Failure classes:** done (5 December 2026). The three failure kinds in section 10.3 are told apart by the scenario execution, with a recorded reason: the target's failure is a Completed execution with Fail or Degraded findings, a runner failure is Failed ("The runner hit an internal error…", retried up to the run's runner retries; a request that could not be built and a reset request that failed are Failed too), and an unreachable target is Skipped ("The target was unreachable: …"). `ObservationOutcomeType.ProxyError`, which nothing ever recorded, is removed rather than renamed.
 6. **Observation source:** document that observations can come from direct execution or the injector, not only a proxy.
 7. **Deletion rules:** keep historical test evidence protected from accidental cascade deletion.
 8. **Concurrency:** record the chosen concurrency in the run configuration.
@@ -676,7 +676,7 @@ Order followed:
 
 ```text
  1. Project setup                       (done)
- 2. Database foundation                 (done; 20.2 item 5, the ProxyError rename, is open)
+ 2. Database foundation                 (done)
  3. Instance setup, login, projects     (done)
  4. OpenAPI importer                    (done)
  5. Endpoint discovery                  (done)

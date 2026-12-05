@@ -295,8 +295,7 @@ export type ObservationOutcome =
 	| 'ModifiedResponse'
 	| 'Dropped'
 	| 'Timeout'
-	| 'ConnectionError'
-	| 'ProxyError';
+	| 'ConnectionError';
 
 export type TimelineEvent = {
 	// The observation's id, for its stored evidence (ObservationDetail).

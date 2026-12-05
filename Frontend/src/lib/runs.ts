@@ -175,7 +175,7 @@ export function describeEvent(e: TimelineEvent, method: string, path: string) {
 	const injected = e.outcomeType === 'SyntheticResponse' || e.outcomeType === 'ModifiedResponse';
 	// An injected 503 is ChaosLab's doing; only the target's own answer counts as its failure.
 	const failed =
-		['Dropped', 'Timeout', 'ConnectionError', 'ProxyError'].includes(e.outcomeType) ||
+		['Dropped', 'Timeout', 'ConnectionError'].includes(e.outcomeType) ||
 		((injected ? e.upstreamStatusCode : status) ?? 0) >= 500;
 	const readBack = e.requestMethod !== method || e.requestPath !== path;
 	return {

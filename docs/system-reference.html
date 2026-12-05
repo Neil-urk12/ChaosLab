@@ -856,8 +856,8 @@ const ENUMS = [
   ['ScoringCategory', ['Timeout', 'Retry', 'GracefulDegradation', 'RateLimit', 'Idempotency', 'AuthenticationFailure', 'ResponseValidation', 'DependencyFailure'],
     'The eight weighted categories. An integer on ResilienceFinding, a string inside the jsonb of TestRun.CategoryScores and EndpointResult.Evidence.'],
   ['RecommendationSeverity', ['Info', 'Low', 'Medium', 'High', 'Critical'], 'Severity of findings and recommendations. The only Fail above High is Authentication Expiry answered with a 2xx, which is Critical.'],
-  ['ObservationOutcomeType', ['Forwarded', 'SyntheticResponse', 'ModifiedResponse', 'Dropped', 'Timeout', 'ConnectionError', 'ProxyError'],
-    'What happened to one request. PROJECT.md 20.2 plans to rename ProxyError to runner/injector wording.'],
+  ['ObservationOutcomeType', ['Forwarded', 'SyntheticResponse', 'ModifiedResponse', 'Dropped', 'Timeout', 'ConnectionError'],
+    'What happened to one request.'],
   ['TestRunStatus', ['Queued', 'Running', 'Completed', 'PartiallyCompleted', 'Failed', 'Cancelled'], 'Only Completed runs are scored.'],
 ];
 {

@@ -8,6 +8,5 @@ public enum ObservationOutcomeType
     ModifiedResponse,
     Dropped,
     Timeout,
-    ConnectionError,
-    ProxyError
+    ConnectionError
 }
