@@ -615,13 +615,18 @@ public static class Evaluator
         var seen = $"{copies.Count} copies with {keyed} got: {string.Join(", ", copies.Select(Describe))}.";
         var expected = separate ? "Every copy is its own operation and is accepted." : "One logical operation: at most one copy takes effect.";
         const string records = "How many records the target created.";
+        // No copy accepted: with no baseline (it would add a record), a failure can't be told from a request that fails sent once.
+        if (accepted == 0)
+            return new(ResilienceFindingOutcome.Inconclusive, broken > 0
+                    ? "No copy was accepted, so duplicate handling was not observed"
+                    : "The target rejected every copy, so duplicate handling was not observed",
+                expected, seen, broken > 0
+                    ? "The request may fail even when sent once; check its test values."
+                    : "The spec's example request is not valid for the target.", records);
         if (broken > 0)
             return new(ResilienceFindingOutcome.Failed, $"{broken} of {copies.Count} duplicate requests got a server error or no response",
                 expected, seen, "The endpoint does not handle repeated or concurrent copies of a request.", records,
                 Problem: Problem.DuplicatesBroke);
-        if (accepted == 0)
-            return new(ResilienceFindingOutcome.Inconclusive, "The target rejected every copy, so duplicate handling was not observed",
-                expected, seen, "The spec's example request is not valid for the target.", records);
         if (separate)
             return accepted == copies.Count
                 ? new(ResilienceFindingOutcome.Passed, "Every copy with its own idempotency key was accepted", expected, seen,

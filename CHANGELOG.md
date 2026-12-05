@@ -29,6 +29,12 @@ by date.
 
 ### Changed
 
+- A Duplicate Request finding was Inconclusive when no copy was accepted, including when
+  every copy got a server error or no response. Before, any server error made it Failed,
+  so a request that failed even when sent once, such as one missing its body, was
+  reported as an idempotency failure and pulled the Idempotency score to 0. A server
+  error beside an accepted copy is still Failed.
+
 - A re-imported spec gave a scenario its new default settings when nobody had edited
   them. Before, every scenario kept its old settings, so a Duplicate Request scenario
   generated without an idempotency key still sent none after the new spec declared an

@@ -380,6 +380,11 @@ public sealed class EvaluatorTests
         Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", 201, 201));
         Assert.Equal(ResilienceFindingOutcome.Failed, Duplicates("same", 201, 500));
         Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("none", 400, 400));
+        // No copy accepted: a request that fails even when sent once is not a duplicate-handling failure.
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("none", 500, 500));
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", null, 503));
+        // The 409 shows the duplicate was caught; the 500 is the request's own failure.
+        Assert.Equal(ResilienceFindingOutcome.Inconclusive, Duplicates("same", 409, 500));
         Assert.Equal(ResilienceFindingOutcome.Passed, Duplicates("different", 201, 201));
         Assert.Equal(ResilienceFindingOutcome.Degraded, Duplicates("different", 201, 409));
     }
