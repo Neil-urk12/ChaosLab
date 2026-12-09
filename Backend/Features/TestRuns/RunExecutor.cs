@@ -410,23 +410,15 @@ public sealed class RunExecutor(
     {
         var parameters = execution.Parameters.RootElement;
         var simulated = DependencySimulator.Applies(execution.ScenarioType, parameters);
-        // Checked before Prepare, like the forbidden credential below: it is a settings gap, not a spec problem.
-        if (simulated && context.Environment.DependencyUrl is null)
-            return (ScenarioExecutionStatus.Skipped, NoDependency);
-        // Checked before Prepare when no credential has one: no fix to the spec makes it runnable, so its reason must
-        // not be a spec problem.
-        var forbidden = execution.ScenarioType == ScenarioType.AuthExpiry && parameters.GetProperty("credential").GetString() == "forbidden";
-        if (forbidden && context.Environment.AuthProfiles.All(profile => profile.ForbiddenCipherText is null))
-            return (ScenarioExecutionStatus.Skipped, ForbiddenNeedsAccount);
+        // The gaps that need no credential are checked before Prepare too: no fix to the spec makes the scenario runnable,
+        // so its reason must not be a spec problem.
+        if (SkipReason(execution.ScenarioType, parameters, context.Environment, hasCredential: true, hasForbidden: true) is { } gap)
+            return (ScenarioExecutionStatus.Skipped, gap);
         var (prepared, error) = Prepare(context, execution);
         if (prepared is null)
             return (ScenarioExecutionStatus.Failed, error);
-
-        // Without a stored credential the faulted request would be the baseline again.
-        if (execution.ScenarioType == ScenarioType.AuthExpiry && !prepared.HasCredential)
-            return (ScenarioExecutionStatus.Skipped, NoCredential);
-        if (forbidden && !prepared.HasForbidden)
-            return (ScenarioExecutionStatus.Skipped, ForbiddenNeedsAccount);
+        if (SkipReason(execution.ScenarioType, parameters, context.Environment, prepared.HasCredential, prepared.HasForbidden) is { } skip)
+            return (ScenarioExecutionStatus.Skipped, skip);
         // A retry numbers its requests after the ones a failed try already stored, so no two share a number.
         var attempt = execution.RunnerAttempt == 1 ? 0
             : await db.HttpObservations.Where(observation => observation.ScenarioExecutionId == execution.Id)
@@ -711,6 +703,46 @@ public sealed class RunExecutor(
         return (ScenarioExecutionStatus.Completed, null);
     }
 
+    // The operation's own security requirements, or the spec's global ones.
+    public static JsonElement Requirements(JsonDocument? operation, JsonElement root) =>
+        operation?.RootElement ?? (root.TryGetProperty("security", out var global) ? global : default);
+
+    // OpenAPI security lists alternatives, and each alternative needs all of its schemes together. The first one whose
+    // schemes all have a stored credential is sent in full; without one the request goes unauthenticated.
+    public static List<(SchemeInfo Scheme, AuthProfile Profile)> ChooseCredentials(
+        JsonElement requirements, List<SchemeInfo> schemes, ICollection<AuthProfile> profiles)
+    {
+        (SchemeInfo, AuthProfile)? Credential(string name) =>
+            schemes.FirstOrDefault(scheme => scheme.Name == name) is { } scheme
+            && profiles.FirstOrDefault(profile => profile.Name == name
+                && profile.AuthType != AuthType.None && profile.SecretCipherText is not null) is { } profile
+                ? (scheme, profile) : null;
+        var chosen = requirements.ValueKind == JsonValueKind.Array
+            ? requirements.EnumerateArray().Where(requirement => requirement.ValueKind == JsonValueKind.Object)
+                .Select(requirement => requirement.EnumerateObject().Select(scheme => scheme.Name).ToList())
+                .FirstOrDefault(names => names.Count > 0 && names.All(name => Credential(name) is not null))
+            : null;
+        return (chosen ?? []).Select(name => Credential(name)!.Value).ToList();
+    }
+
+    // Why a scenario is skipped for a gap in the settings, or null. ExecuteScenarioAsync applies it, and GetPreflight uses
+    // it to warn before a run that a skip leaves the run unscored. hasCredential and hasForbidden: of the chosen credentials.
+    public static string? SkipReason(
+        ScenarioType type, JsonElement parameters, ApiEnvironment environment, bool hasCredential, bool hasForbidden)
+    {
+        if (DependencySimulator.Applies(type, parameters) && environment.DependencyUrl is null)
+            return NoDependency;
+        if (type != ScenarioType.AuthExpiry)
+            return null;
+        var forbidden = parameters.GetProperty("credential").GetString() == "forbidden";
+        if (forbidden && environment.AuthProfiles.All(profile => profile.ForbiddenCipherText is null))
+            return ForbiddenNeedsAccount;
+        // Without a stored credential the faulted request would be the baseline again.
+        if (!hasCredential)
+            return NoCredential;
+        return forbidden && !hasForbidden ? ForbiddenNeedsAccount : null;
+    }
+
     // Builds the endpoint's request from its saved test values or the spec's examples (TestValues), the environment's global headers and the stored credential.
     // An error means the request can't be built: a runner failure, never the target's.
     private (Prepared?, string?) Prepare(Context context, Execution execution)
@@ -748,24 +780,10 @@ public sealed class RunExecutor(
         headers.AddRange(fromEnvironment);
         var secrets = environmentHeaders.Where(header => header.Secret).Select(header => header.Value).ToList();
 
-        // OpenAPI security lists alternatives, and each alternative needs all of its schemes together. The first one whose
-        // schemes all have a stored credential is sent in full; without one the request goes unauthenticated.
-        (SchemeInfo, AuthProfile)? Credential(string name) =>
-            context.Schemes.FirstOrDefault(scheme => scheme.Name == name) is { } scheme
-            && context.Environment.AuthProfiles.FirstOrDefault(profile => profile.Name == name
-                && profile.AuthType != AuthType.None && profile.SecretCipherText is not null) is { } profile
-                ? (scheme, profile) : null;
-        var requirements = execution.Security?.RootElement
-            ?? (root.TryGetProperty("security", out var global) ? global : default);
-        var chosen = requirements.ValueKind == JsonValueKind.Array
-            ? requirements.EnumerateArray().Where(requirement => requirement.ValueKind == JsonValueKind.Object)
-                .Select(requirement => requirement.EnumerateObject().Select(scheme => scheme.Name).ToList())
-                .FirstOrDefault(names => names.Count > 0 && names.All(name => Credential(name) is not null))
-            : null;
         var credentials = new List<(SchemeInfo Scheme, AuthType Type, string Secret, string? Username, string? Expired, string? Forbidden, string? ForbiddenUsername)>();
         // The extras are only decrypted for the scenario that sends them, so a broken one can't fail the others.
         var extras = execution.ScenarioType == ScenarioType.AuthExpiry;
-        foreach (var (scheme, profile) in (chosen ?? []).Select(name => Credential(name)!.Value))
+        foreach (var (scheme, profile) in ChooseCredentials(Requirements(execution.Security, root), context.Schemes, context.Environment.AuthProfiles))
         {
             if (protector.TryUnprotect(profile.SecretCipherText!, profile.Id) is not { } secret)
                 return (null, $"The credential of {scheme.Name} could not be decrypted. Enter the secret again.");

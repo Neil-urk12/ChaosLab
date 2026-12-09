@@ -89,13 +89,18 @@ public sealed class TestRunEndpointTests(PostgreSqlFixture postgres)
         Assert.True(ready.Reachability!.Reachable);
         Assert.Equal((5, 0), (ready.Spec!.OperationCount, ready.Spec.NeverTestCount));
         Assert.True(Assert.Single(ready.Credentials).Configured);
+        var expiries = scenarios.Where(s => s.Type == ScenarioType.AuthExpiry).Select(s => s.Id).Order().ToList();
+        Assert.NotEmpty(expiries);
+        Assert.DoesNotContain(ready.Skips, skip => expiries.Contains(skip.ScenarioId));
 
-        // A missing credential is a warning only: the run can still be created.
+        // A missing credential is a warning only: the run can still be created. Every Authentication Expiry scenario
+        // will be skipped, so the page can say that a run with one is not scored.
         Assert.Equal(HttpStatusCode.NoContent,
             (await client.DeleteAsync($"/api/projects/{projectId}/environment/credentials/bearerAuth")).StatusCode);
         var noCredential = (await client.GetFromJsonAsync<GetPreflight.Response>($"{url}/preflight", Json))!;
         Assert.False(Assert.Single(noCredential.Credentials).Configured);
         Assert.Empty(noCredential.Blockers);
+        Assert.Equal(expiries, noCredential.Skips.Where(skip => skip.Reason == RunExecutor.NoCredential).Select(skip => skip.ScenarioId).Order());
         var gets = scenarios.Where(s => s.HttpMethod == "GET").Select(s => s.Id).ToList();
         await CreateRunAsync(client, projectId, gets);
 

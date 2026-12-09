@@ -9,6 +9,13 @@ by date.
 
 ### Added
 
+- The New Run page warned that a run would not be scored when a selected scenario was
+  going to be skipped for a gap in the settings: an Authentication Expiry scenario with no
+  stored credential, or no credential of an account without access, or a dependency
+  scenario with no dependency URL. It listed how many scenarios each reason skipped. Before,
+  the preflight only said a credential was not configured, and the run ended Partially
+  completed with no score.
+
 - A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
   demo API's spec, saved its target and token, generated and ran scenarios, then read
   the findings and downloaded the PDF report. Ten users then read the project's pages

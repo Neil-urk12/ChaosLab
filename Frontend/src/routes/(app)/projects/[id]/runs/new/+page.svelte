@@ -101,6 +101,16 @@
 	const rerunMissing = $derived(rerun ? rerun.ids.filter((id) => !scenarios.some((s) => s.id === id)).length : 0);
 	const chosen = (s: Scenario) => (mode === 'defaults' ? s.enabled : picked.has(s.id));
 	const selected = $derived(scenarios.filter((s) => !excluded.has(s.endpointId) && chosen(s)));
+	// Selected scenarios the runner will skip, counted per reason: only a run whose every scenario ran is scored.
+	const skipped = $derived.by(() => {
+		const reasons = new Map(preflight?.skips.map((s) => [s.scenarioId, s.reason]));
+		const counts = new Map<string, number>();
+		for (const s of selected) {
+			const reason = reasons.get(s.id);
+			if (reason) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+		}
+		return [...counts];
+	});
 	const perEndpoint = $derived.by(() => {
 		const counts = new Map<string, number>();
 		for (const s of scenarios) if (chosen(s)) counts.set(s.endpointId, (counts.get(s.endpointId) ?? 0) + 1);
@@ -265,6 +275,14 @@
 			<ul class="mt-4 space-y-1 rounded-md border border-danger-line bg-danger-panel p-4 text-xs text-rose-300" role="alert">
 				{#each preflight.blockers as blocker (blocker)}<li>{blocker}</li>{/each}
 			</ul>
+		{/if}
+		{#if skipped.length}
+			<div class="mt-4 rounded-md border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-100" role="status">
+				<p class="font-medium">This run won't be scored: only a run whose every scenario ran gets a score, and these will be skipped.</p>
+				<ul class="mt-2 list-disc space-y-1 pl-4">
+					{#each skipped as [reason, count] (reason)}<li>{count} {count === 1 ? 'scenario' : 'scenarios'}: {reason}</li>{/each}
+				</ul>
+			</div>
 		{/if}
 	</section>
 

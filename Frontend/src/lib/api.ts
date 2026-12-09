@@ -287,6 +287,8 @@ export type RunPreflight = {
 	spec: { openApiVersion: string; operationCount: number; neverTestCount: number } | null;
 	scoringVersion: string;
 	blockers: string[];
+	// Included scenarios the runner will skip for a gap in the settings; a run with one is not scored.
+	skips: { scenarioId: string; reason: string }[];
 };
 
 export type ObservationOutcome =

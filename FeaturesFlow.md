@@ -240,7 +240,7 @@ Built: invariants are saved on a scenario, snapshotted per execution, and checke
 
 ### 2.15 Test run configuration [Done]
 
-Built (`Backend/Features/TestRuns/GetPreflight.cs`, `CreateRun.cs`, the New Run page): the preflight checks reachability and the stored credential and lists what blocks a run; the page selects endpoints and scenarios (enabled defaults, per fault group, or per scenario), sets concurrency (1 to 5) and runner retries, and requires confirmation for state-changing and duplicate-request scenarios; the run stores its scoring version and configuration snapshot and is Queued.
+Built (`Backend/Features/TestRuns/GetPreflight.cs`, `CreateRun.cs`, the New Run page): the preflight checks reachability and the stored credential and lists what blocks a run, and names the included scenarios the runner will skip for a gap in the settings (no credential, no forbidden credential, no dependency URL), which the page turns into a warning that the run won't be scored when one is selected; the page selects endpoints and scenarios (enabled defaults, per fault group, or per scenario), sets concurrency (1 to 5) and runner retries, and requires confirmation for state-changing and duplicate-request scenarios; the run stores its scoring version and configuration snapshot and is Queued.
 
 1. The user selects Create Test Run.
 2. Retrieve the project, API configuration, endpoints, and scenarios.

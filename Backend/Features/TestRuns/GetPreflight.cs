@@ -17,7 +17,9 @@ public static class GetPreflight
 {
     public sealed record Response(
         Target? Target, Reachability? Reachability, List<CredentialCheck> Credentials, Spec? Spec,
-        string ScoringVersion, List<string> Blockers);
+        string ScoringVersion, List<string> Blockers, List<Skip> Skips);
+
+    public sealed record Skip(Guid ScenarioId, string Reason);
 
     public sealed record Target(string Name, string BaseUrl, EnvironmentKind Kind, bool Authorized, string? ResetRequest);
 
@@ -41,10 +43,15 @@ public static class GetPreflight
 
         var environment = await db.ApiEnvironments.AsNoTracking().Include(environment => environment.AuthProfiles)
             .SingleOrDefaultAsync(environment => environment.ProjectId == id && environment.IsDefault, cancellationToken);
-        var spec = await db.ApiSpecs.AsNoTracking().Where(spec => spec.ProjectId == id && spec.IsActive)
-            .Select(spec => new Spec(spec.OpenApiVersion, spec.Endpoints.Count,
-                spec.Endpoints.Count(endpoint => endpoint.Testing == EndpointTesting.NeverTest)))
+        // shortcut: loads the whole parsed document like GetSpec; project it in SQL if specs get large.
+        var active = await db.ApiSpecs.AsNoTracking().Where(spec => spec.ProjectId == id && spec.IsActive)
+            .Select(spec => new
+            {
+                spec.Id, spec.ParsedDocument, spec.OpenApiVersion, Operations = spec.Endpoints.Count,
+                NeverTest = spec.Endpoints.Count(endpoint => endpoint.Testing == EndpointTesting.NeverTest)
+            })
             .SingleOrDefaultAsync(cancellationToken);
+        var spec = active is null ? null : new Spec(active.OpenApiVersion, active.Operations, active.NeverTest);
 
         var reachability = environment is null ? null : await ProbeAsync(environment, httpClientFactory, cancellationToken);
 
@@ -53,7 +60,8 @@ public static class GetPreflight
             .Where(endpoint => endpoint.ApiSpec.ProjectId == id && endpoint.ApiSpec.IsActive && endpoint.Testing == EndpointTesting.Included)
             .Select(endpoint => endpoint.HttpMethod + " " + endpoint.Path)
             .ToListAsync(cancellationToken);
-        var credentials = (await SchemeInfo.ForProjectAsync(db, id, cancellationToken))
+        var schemes = active is null ? [] : await SchemeInfo.ForSpecAsync(db, active.Id, active.ParsedDocument.RootElement, cancellationToken);
+        var credentials = schemes
             .Where(scheme => scheme.Operations.Any(included.Contains))
             .Select(scheme =>
             {
@@ -65,11 +73,30 @@ public static class GetPreflight
             })
             .ToList();
 
+        // The included scenarios the runner will skip for a gap in the settings, as it decides it. The page warns when
+        // one is selected, since a run with a skipped scenario is not scored.
+        var skips = new List<Skip>();
+        if (active is not null && environment is not null)
+        {
+            var scenarios = await db.ChaosScenarios.AsNoTracking()
+                .Where(scenario => scenario.Endpoint.ApiSpecId == active.Id && scenario.Endpoint.Testing == EndpointTesting.Included)
+                .Select(scenario => new { scenario.Id, scenario.ScenarioType, scenario.Parameters, scenario.Endpoint.SecurityRequirements })
+                .ToListAsync(cancellationToken);
+            foreach (var scenario in scenarios)
+            {
+                var chosen = RunExecutor.ChooseCredentials(
+                    RunExecutor.Requirements(scenario.SecurityRequirements, active.ParsedDocument.RootElement), schemes, environment.AuthProfiles);
+                if (RunExecutor.SkipReason(scenario.ScenarioType, scenario.Parameters.RootElement, environment,
+                        chosen.Count > 0, chosen.Any(credential => credential.Profile.ForbiddenCipherText is not null)) is { } reason)
+                    skips.Add(new Skip(scenario.Id, reason));
+            }
+        }
+
         return TypedResults.Ok(new Response(
             environment is null ? null : new Target(environment.Name, environment.BaseUrl, environment.Kind,
                 environment.AuthorizationConfirmedAt is not null, environment.ResetRequest),
             reachability, credentials, spec, CreateRun.ScoringVersion,
-            Blockers(environment, reachability, spec is not null, included.Count > 0)));
+            Blockers(environment, reachability, spec is not null, included.Count > 0), skips));
     }
 
     // Problems that stop a run from being created; CreateRun re-checks them.
