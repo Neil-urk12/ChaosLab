@@ -142,19 +142,43 @@ public sealed class ResetRequestTests(PostgreSqlFixture postgres)
         Assert.DoesNotContain(ResilienceFindingOutcome.Failed, findings);
         Assert.Contains(ResilienceFindingOutcome.Passed, findings);
 
-        // One reset before the run, then one before each of the delete's baseline, dropped request and recovery.
+        // With a reset, a write sends three baseline samples like a read, each meeting the vehicle again (open decision 19).
+        Assert.Equal([204, 204, 204], executions[delete].Observations.OrderBy(o => o.AttemptNo)
+            .Where(o => o.Metadata.RootElement.GetProperty("phase").GetString() == "baseline").Select(o => o.UpstreamStatusCode));
+        // One reset before the run, then one before each of the delete's three baseline samples, dropped request and recovery.
         var resets = target.Calls("POST", "/test/reset");
-        Assert.Equal(4, resets.Count);
+        Assert.Equal(6, resets.Count);
         Assert.All(resets, hit => Assert.Equal("reset-secret-value", hit.ResetToken));
         Assert.All(target.Calls("GET", "/vehicles/7").Concat(target.Calls("DELETE", "/vehicles/7")), hit => Assert.Null(hit.ResetToken));
         Assert.True(target.Calls("GET", "/vehicles/7").Max(hit => hit.At) <= target.Calls("DELETE", "/vehicles/7").Min(hit => hit.At));
     }
 
     [Fact]
+    public async Task Without_a_reset_a_write_sends_one_baseline_sample()
+    {
+        using var target = new FleetTarget();
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await RunExecutorTests.SetUpAsync(client, target.BaseUrl, spec: Spec);
+
+        var delete = scenarios.Single(s => s.HttpMethod == "DELETE" && s.Type == ScenarioType.TimeoutDrop).Id;
+        var runId = await RunExecutorTests.CreateRunAsync(client, projectId, [delete]);
+        Assert.True(await ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services).TickAsync(CancellationToken.None));
+
+        // A second sample would meet the 404 the first one caused and make the finding Inconclusive.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var execution = await db.ScenarioExecutions.AsNoTracking().Include(e => e.Observations).SingleAsync(e => e.TestRunId == runId);
+        Assert.Single(execution.Observations, o => o.Metadata.RootElement.GetProperty("phase").GetString() == "baseline");
+        Assert.Empty(target.Calls("POST", "/test/reset"));
+    }
+
+    [Fact]
     public async Task A_target_the_fault_broke_still_gets_judged_and_scored_when_its_reset_fails()
     {
-        // Resets before the run, the baseline and the fault succeed; then the target is down, its reset included.
-        using var target = new FleetTarget { BreakAfterResets = 3 };
+        // Resets before the run, the three baseline samples and the fault succeed; then the target is down, its reset included.
+        using var target = new FleetTarget { BreakAfterResets = 5 };
         await using var database = await postgres.CreateDatabaseAsync();
         await using var factory = new BackendFactory(database);
         using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
@@ -177,7 +201,7 @@ public sealed class ResetRequestTests(PostgreSqlFixture postgres)
         var recovery = execution.Observations.OrderBy(o => o.AttemptNo).Last();
         Assert.Equal(("recovery", 503), (recovery.Metadata.RootElement.GetProperty("phase").GetString(), recovery.UpstreamStatusCode));
         Assert.Equal("The reset request POST /test/reset answered 503.", recovery.Metadata.RootElement.GetProperty("resetFailed").GetString());
-        Assert.Equal(4, target.Calls("POST", "/test/reset").Count);
+        Assert.Equal(6, target.Calls("POST", "/test/reset").Count);
     }
 
     [Fact]
