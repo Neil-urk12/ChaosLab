@@ -41,9 +41,12 @@ public static class GetProject
         Guid id, ClaimsPrincipal principal, ApplicationDbContext db, CancellationToken cancellationToken)
     {
         var userId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        // UserRules.IsDisabled, in a form the query can translate; as in ProjectAccess, a disabled account gets 404.
+        var disabledAfter = DateTimeOffset.UtcNow.AddYears(1);
         var project = await db.Projects.AsNoTracking()
             .Where(project => project.Id == id && project.ArchivedAt == null
-                && project.Members.Any(member => member.UserId == userId && member.RemovedAt == null))
+                && project.Members.Any(member => member.UserId == userId && member.RemovedAt == null
+                    && !member.User.IsDeleted && (member.User.LockoutEnd == null || member.User.LockoutEnd <= disabledAfter)))
             .Select(project => new
             {
                 project.Name,

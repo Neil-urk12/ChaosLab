@@ -35,8 +35,11 @@ public static class GetOverview
         var userId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var now = time.GetUtcNow();
 
+        // UserRules.IsDisabled, in a form the query can translate; as in ProjectAccess, a disabled account sees no projects.
+        var disabledAfter = now.AddYears(1);
         var projects = db.Projects.AsNoTracking().Where(project => project.ArchivedAt == null
-            && project.Members.Any(member => member.UserId == userId && member.RemovedAt == null));
+            && project.Members.Any(member => member.UserId == userId && member.RemovedAt == null
+                && !member.User.IsDeleted && (member.User.LockoutEnd == null || member.User.LockoutEnd <= disabledAfter)));
         var projectIds = await projects.Select(project => project.Id).ToListAsync(cancellationToken);
         var runs = db.TestRuns.AsNoTracking().Where(run => projectIds.Contains(run.ProjectId));
         var scoredRuns = runs.Where(run => run.CompletedAt != null && run.ResilienceScore != null);

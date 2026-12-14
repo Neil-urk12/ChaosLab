@@ -104,6 +104,10 @@ by date.
   import error. Before, a few hundred bytes of nested aliases could use gigabytes of
   memory while parsing.
 
+- A disabled account lost access to its projects at once. Before, its bearer token (up
+  to 15 minutes) or its cookie (up to a minute) could still open them and read the
+  simulator token that disabling had just replaced.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

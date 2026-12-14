@@ -184,12 +184,18 @@ public sealed class UserEndpointTests(PostgreSqlFixture postgres)
         var disabled = await TokenAsync();
         Assert.NotNull(disabled);
         Assert.NotEqual(before, disabled);
+        // Its session is still valid for up to a minute, but the project, and with it the new token, is already gone.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{project.Id}")).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<List<ListProjects.Row>>("/api/projects"))!);
+        Assert.Equal(0, (await client.GetFromJsonAsync<GetOverview.Response>("/api/projects/overview", json))!.ProjectCount);
 
         // Disabling again, or enabling, leaves the new token alone.
         await SetDisabledAsync(true);
         Assert.Equal(disabled, await TokenAsync());
         await SetDisabledAsync(false);
         Assert.Equal(disabled, await TokenAsync());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
     }
 
     [Fact]

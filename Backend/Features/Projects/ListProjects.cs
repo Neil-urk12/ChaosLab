@@ -24,9 +24,12 @@ public static class ListProjects
         ClaimsPrincipal principal, ApplicationDbContext db, CancellationToken cancellationToken)
     {
         var userId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        // UserRules.IsDisabled, in a form the query can translate; as in ProjectAccess, a disabled account sees no projects.
+        var disabledAfter = DateTimeOffset.UtcNow.AddYears(1);
         return await db.Projects.AsNoTracking()
             .Where(project => project.ArchivedAt == null
-                && project.Members.Any(member => member.UserId == userId && member.RemovedAt == null))
+                && project.Members.Any(member => member.UserId == userId && member.RemovedAt == null
+                    && !member.User.IsDeleted && (member.User.LockoutEnd == null || member.User.LockoutEnd <= disabledAfter)))
             .OrderByDescending(project => project.CreatedAt)
             .Select(project => new
             {
