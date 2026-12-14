@@ -33,8 +33,7 @@ EXPECTED = {
     "expired-token-accepted": {"AuthenticationFailure"},
     "reports-access": {"AuthenticationFailure"},
     "idempotency-crash": {"Idempotency"},
-    # Without a fallback every fault of the rates service becomes the quote's own 500, and with no retry the Retry
-    # signals have nothing to judge.
+    # Without a fallback every fault of the rates service becomes the quote's own 500, a 5xx Storm's included.
     "quote-no-fallback": {"DependencyFailure", "GracefulDegradation", "RateLimit", "ResponseValidation", "Retry"},
 }
 DEFAULT = "reports-access,idempotency-crash,quote-no-fallback"
@@ -193,13 +192,16 @@ def main():
                      for c in set(sound["categories"]) | set(result["categories"])
                      if sound["categories"].get(c) != result["categories"].get(c)}
             changed = {k: (sound["findings"].get(k), v) for k, v in result["findings"].items() if sound["findings"].get(k) != v}
-            expected = set().union(*(EXPECTED[d] for d in DEFAULT.split(","))) if variant == "default" else EXPECTED[variant]
-            lowered = {c for c, (before, after) in moved.items() if before is not None and (after is None or after < before)}
-            verdict = "as expected" if lowered == expected and set(moved) <= expected else "UNEXPECTED"
+            defects = DEFAULT.split(",") if variant == "default" else [variant]
+            expected = set().union(*(EXPECTED[d] for d in defects))
+            # Only a lower score counts as lowered. A category that drops out of the score (no conclusive finding left)
+            # costs nothing, so it is reported and makes the variant unexpected rather than passing for a drop.
+            lowered = {c for c, (before, after) in moved.items() if None not in (before, after) and after < before}
+            verdict = "as expected" if lowered == expected == set(moved) else "UNEXPECTED"
             ok &= verdict == "as expected"
             print(f"- {variant}: {sound['score']} -> {result['score']}, {verdict}")
             for category, (before, after) in sorted(moved.items()):
-                print(f"    {category}: {before} -> {after}")
+                print(f"    {category}: {before} -> {'left out of the score' if after is None else after}")
             for key, (before, after) in sorted(changed.items()):
                 print(f"    {key}: {before} -> {after}")
     for result in results["none"][1:]:

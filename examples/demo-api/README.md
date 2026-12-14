@@ -86,7 +86,9 @@ get a new one, or 502 when it has none yet.
 `validate_score.py` does the whole check against a running ChaosLab: it creates a project for the demo, then starts
 the demo once per variant (the sound demo first, then each defect alone, then the three defaults together), runs the
 same scenarios against each, and prints which categories and findings moved from the sound demo's. It exits with 1
-when a variant lowered a category it shouldn't, or missed the one it should.
+when a variant lowered a category it shouldn't, or missed the one it should. Only a lower category score counts as
+lowered: a category left with no conclusive finding drops out of the score, which costs nothing, so the check calls
+that unexpected.
 
 ```sh
 CHAOSLAB_PASSWORD=... .venv/bin/python validate_score.py --chaoslab http://127.0.0.1:5274 --username <you>
