@@ -56,7 +56,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
 
     internal sealed record Received(
         string Method, string Path, string? Authorization, string? IdempotencyKey, string? ContentType, string Body,
-        string? Cookie, string Query);
+        string? Cookie, string Query, string? Tenant = null);
 
     [Fact]
     public async Task Runs_direct_faults_records_every_request_and_finishes_the_run()
@@ -795,6 +795,67 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task A_global_header_replaces_the_specs_own_and_a_non_ascii_header_value_fails_the_scenario()
+    {
+        const string spec = """
+            openapi: 3.0.3
+            info: {title: Tenants, version: "1.0"}
+            security: [{bearerAuth: []}]
+            components:
+              securitySchemes:
+                bearerAuth: {type: http, scheme: bearer}
+            paths:
+              /tenants:
+                get:
+                  parameters: [{name: X-Tenant-Id, in: header, required: true, schema: {type: string, example: demo}}]
+                  responses: {"200": {description: ok}}
+              /people:
+                get:
+                  parameters: [{name: X-User-Name, in: header, required: true, schema: {type: string, example: José}}]
+                  responses: {"200": {description: ok}}
+              /branches:
+                get:
+                  parameters: [{name: X-Tenant-Id, in: header, required: true, schema: {type: string, example: Zoë}}]
+                  responses: {"200": {description: ok}}
+            """;
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        // Another case than the spec's: header names are case-insensitive.
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/projects/{projectId}/environment/headers",
+            new { name = "x-tenant-id", value = "t-01", secret = false })).StatusCode);
+        var tenants = scenarios.Single(s => s.Path == "/tenants" && s.Type == ScenarioType.Latency).Id;
+        var people = scenarios.Single(s => s.Path == "/people" && s.Type == ScenarioType.Latency).Id;
+        var branches = scenarios.Single(s => s.Path == "/branches" && s.Type == ScenarioType.Latency).Id;
+        await SetParametersAsync(client, projectId, tenants, new { delayMs = 0 });
+        await SetParametersAsync(client, projectId, people, new { delayMs = 0 });
+        await SetParametersAsync(client, projectId, branches, new { delayMs = 0 });
+        var runId = await CreateRunAsync(client, projectId, [tenants, people, branches]);
+
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        Assert.True(await executor.TickAsync(CancellationToken.None));
+
+        // One value, the global one, rather than both merged into "demo,t-01".
+        var sent = received.Where(r => r.Path == "/v1/tenants").ToList();
+        Assert.NotEmpty(sent);
+        Assert.All(sent, r => Assert.Equal("t-01", r.Tenant));
+        // The spec's "Zoë" is never sent, so it can't fail the scenario: the global value goes out instead.
+        var branchRequests = received.Where(r => r.Path == "/v1/branches").ToList();
+        Assert.NotEmpty(branchRequests);
+        Assert.All(branchRequests, r => Assert.Equal("t-01", r.Tenant));
+        // The client can't send "José", so nothing goes out and the runner, not the target, is blamed.
+        Assert.DoesNotContain(received, r => r.Path == "/v1/people");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var execution = await db.ScenarioExecutions.AsNoTracking().SingleAsync(e => e.TestRunId == runId && e.ScenarioId == people);
+        Assert.Equal((ScenarioExecutionStatus.Failed, "The X-User-Name header value must be printable ASCII. Change it in the endpoint's test values."),
+            (execution.Status, execution.FailureReason));
+    }
+
+    [Fact]
     public async Task A_run_whose_every_scenario_ran_is_scored()
     {
         using var listener = StartTarget(new ConcurrentQueue<Received>(), out var baseUrl);
@@ -1524,7 +1585,7 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
                         var body = await reader.ReadToEndAsync();
                         received.Enqueue(new(request.HttpMethod, request.Url!.AbsolutePath, request.Headers["Authorization"],
                             request.Headers[RunExecutor.IdempotencyHeader] ?? request.Headers["X-Idempotency-Key"], request.ContentType, body,
-                            request.Headers["Cookie"], request.Url!.Query));
+                            request.Headers["Cookie"], request.Url!.Query, request.Headers["X-Tenant-Id"]));
                         context.Response.Headers.Add("Set-Cookie", "session=leaked; Path=/");
                         var last = request.Url.Segments[^1];
                         if (last == "nocontent")

@@ -389,8 +389,7 @@ namespace Backend.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EnvironmentId", "Name")
-                        .IsUnique();
+                    b.HasIndex("EnvironmentId");
 
                     b.ToTable("EnvironmentHeaders");
                 });

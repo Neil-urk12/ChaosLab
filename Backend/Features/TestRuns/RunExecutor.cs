@@ -757,12 +757,24 @@ public sealed class RunExecutor(
             execution.TestValues?.RootElement);
         if (filled.Missing.Count > 0)
             return (null, TestValues.RunnerMessage(filled.Missing[0]));
+        var (environmentHeaders, headerError) = TargetClient.GlobalHeaders(context.Environment.Headers, operation, protector);
+        if (headerError is not null)
+            return (null, headerError);
+        var fromEnvironment = environmentHeaders.Select(header => new KeyValuePair<string, string>(header.Name, header.Value)).ToList();
         foreach (var (input, value) in filled.Parameters)
         {
             if (input.In == "path")
                 path = path.Replace($"{{{input.Name}}}", Uri.EscapeDataString(value));
             else if (input.In == "query")
                 query.Add($"{Uri.EscapeDataString(input.Name)}={Uri.EscapeDataString(value)}");
+            // The global header wins over the spec's header of the same name, as a credential wins over both; sending both
+            // would merge them into one value ("demo, t-01"), and a value that is never sent can't fail the scenario.
+            else if (fromEnvironment.Any(global => global.Key.Equals(input.Name, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            // The HTTP client refuses non-ASCII values and line breaks, and that refusal would look like the target's
+            // failure. Tabs, which HTTP allows, are refused too, as AddHeader refuses them in global headers.
+            else if (value.Any(c => c is < ' ' or > '~'))
+                return (null, $"The {input.Name} header value must be printable ASCII. Change it in the endpoint's test values.");
             else
                 headers.Add(new(input.Name, value));
         }
@@ -773,10 +785,6 @@ public sealed class RunExecutor(
         if (TargetClient.Combine(context.Config.Target.BaseUrl, suffix) is not { } url)
             return (null, $"{operation} does not stay on the target host, so it was not called.");
 
-        var (environmentHeaders, headerError) = TargetClient.GlobalHeaders(context.Environment.Headers, operation, protector);
-        if (headerError is not null)
-            return (null, headerError);
-        var fromEnvironment = environmentHeaders.Select(header => new KeyValuePair<string, string>(header.Name, header.Value)).ToList();
         headers.AddRange(fromEnvironment);
         var secrets = environmentHeaders.Where(header => header.Secret).Select(header => header.Value).ToList();
 

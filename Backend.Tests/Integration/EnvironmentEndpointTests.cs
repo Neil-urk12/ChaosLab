@@ -312,6 +312,8 @@ public sealed class EnvironmentEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{url}/headers", new { name = "X-A", value = "a", appliesTo = new[] { "payments" } })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"{url}/headers", new { name = "X-Tenant-Id", value = "tenant-test-01" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{url}/headers", new { name = "X-Tenant-Id", value = "again" })).StatusCode);
+        // HTTP would send both as one header, so another case is the same name.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{url}/headers", new { name = "x-tenant-id", value = "again" })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"{url}/headers",
             new { name = "X-Test-Signature", value = "signature-81c0", secret = true, appliesTo = new[] { "POST /payments" } })).StatusCode);
 

@@ -113,7 +113,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             // Headers are configuration, not run history, so they go with their environment.
             entity.HasOne(x => x.Environment).WithMany(x => x.Headers)
                 .HasForeignKey(x => x.EnvironmentId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(x => new { x.EnvironmentId, x.Name }).IsUnique();
+            // Names are unique per environment, ignoring case, since HTTP sends "X-Tenant" and "x-tenant" as one header:
+            // IX_EnvironmentHeaders_EnvironmentId_LowerName on ("EnvironmentId", lower("Name")), created in SQL by the
+            // CaseInsensitiveHeaderNames migration because EF Core can't model an expression index.
             entity.Property(x => x.AppliesTo).HasColumnType("jsonb");
         });
 

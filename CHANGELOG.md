@@ -108,6 +108,16 @@ by date.
   to 15 minutes) or its cookie (up to a minute) could still open them and read the
   simulator token that disabling had just replaced.
 
+- A global header with the same name as one of the spec's header parameters, in any
+  case, replaced it. Before, both values went out merged into one header, such as
+  `demo, t-01`, which targets often rejected. Global header names are now unique per
+  environment regardless of case: adding `x-tenant-id` beside `X-Tenant-Id` is refused.
+
+- A header test value that wasn't printable ASCII, such as `José`, failed its scenario
+  with a message saying so. Before, the request was never sent, and the finding blamed
+  the target for closing the connection. A value that a global header replaces isn't
+  checked, since it is never sent.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
