@@ -22,6 +22,8 @@ Use another port with `--port` and set `PORT` to the same value, so the spec's s
 
 1. Create a project and import the spec from `http://127.0.0.1:8090/openapi.json`.
 2. In **Settings**, set the base URL to `http://127.0.0.1:8090`, confirm you're authorized to test it, and save.
+   Optionally set the reset request to `POST /test/reset`: ChaosLab then puts the orders back before each step of a
+   write's scenario, and a write sends three baseline samples like a read.
 3. Under **Credentials**, add the bearer token `demo-token`. For Authentication Expiry, add `demo-expired-token` as
    the **Expired token** and `demo-viewer-token` as the **Account without access**.
 4. Generate scenarios. On the **Scenarios** tab, set the Authentication Expiry scenario of `GET /reports` to
@@ -51,6 +53,51 @@ response times vary, set `JITTER_MS` and each request waits a random 0 to `JITTE
 `JITTER_MS=1500 .venv/bin/uvicorn main:app --port 8090`. Recovery requests are judged Degraded when they're more than
 three times slower than the baseline and over a second slower, so a value above 1000 can change outcomes between runs.
 
+## Seeded defects
+
+Each weak spot is a defect you can turn on or off with `DEFECTS`, a comma-separated list of names. Left unset, it is
+the three weak spots below, so a first run finds them. `DEFECTS=none` is the sound version of the demo, and naming one
+defect seeds that one alone, to check that ChaosLab's score drops in the category it should and nowhere else
+(PROJECT.md 14.4, sensitivity):
+
+```sh
+DEFECTS=none .venv/bin/uvicorn main:app --port 8090
+DEFECTS=retry-no-backoff RATES_URL=http://127.0.0.1:5274/api/simulator/<token> .venv/bin/uvicorn main:app --port 8090
+```
+
+| Defect | On by default | What it breaks | Category it should lower |
+|---|---|---|---|
+| `reports-access` | yes | `GET /reports` doesn't check access | Authentication Failure |
+| `idempotency-crash` | yes | `POST /orders` answers 500 to a repeated `Idempotency-Key` | Idempotency |
+| `quote-no-fallback` | yes | The quote calls the rates service with no timeout, retry or fallback | Dependency Failure, Graceful Degradation, Rate-Limit, Response Validation, Retry |
+| `expired-token-accepted` | no | The token check skips the expiry, so `demo-expired-token` works | Authentication Failure |
+| `drop-breaks-lookup` | no | A dropped `GET /orders/{order_id}` breaks the next lookup with a 500 | Timeout |
+| `retry-no-backoff` | no | The quote retries a failed rates call at once, with no pause | Retry |
+| `ignore-retry-after` | no | The quote calls the rates service again before its `Retry-After` has passed | Rate-Limit |
+| `trust-rates-body` | no | The quote uses the rates service's answer unchecked, so a broken body is a 500 | Response Validation |
+
+The last three change the sound quote, so they only show with `quote-no-fallback` off. The sound quote gives each
+rates call 2 seconds, tries a failed one 3 times with a 0.2 s and then 0.4 s pause, leaves the rates service alone
+for as long as a 429's `Retry-After` asks, and answers from the last good rate (`"stale_rate": true`) when it can't
+get a new one, or 502 when it has none yet.
+
+### Checking the score against every defect
+
+`validate_score.py` does the whole check against a running ChaosLab: it creates a project for the demo, then starts
+the demo once per variant (the sound demo first, then each defect alone, then the three defaults together), runs the
+same scenarios against each, and prints which categories and findings moved from the sound demo's. It exits with 1
+when a variant lowered a category it shouldn't, or missed the one it should.
+
+```sh
+CHAOSLAB_PASSWORD=... .venv/bin/python validate_score.py --chaoslab http://127.0.0.1:5274 --username <you>
+```
+
+It uses port 8090 for the demo (`--port` to change it), a request timeout of 10 s, a reset request, the account
+without access on `GET /reports`, and the quote's 5xx Storm, 429 Throttle, Malformed JSON, Empty Response and
+Dependency failure in the dependency path. `--runs 5` repeats each variant, to see whether a score moves between
+identical runs, and `--json results.json` keeps every run's categories and findings. Run it against a test
+instance of ChaosLab: it leaves a new project behind each time.
+
 ## Tokens
 
 | Bearer token | Meaning |
@@ -75,7 +122,8 @@ not what the demo did. Exact results depend on which scenarios you enable and th
 ## The weak spots
 
 Each one is a mistake real APIs make. They're marked `Weak spot` in `main.py`, and `test_main.py` pins them, so a
-change that fixes one by accident fails a test. `GET /orders/{order_id}` is the sound endpoint to compare them with.
+change that fixes one by accident fails a test. `GET /orders/{order_id}` is the sound endpoint to compare them with,
+and `DEFECTS=none` turns each sound version below on.
 
 ### Reports don't check access
 
@@ -91,8 +139,8 @@ everyone's. It is easy to miss because the endpoint still refuses missing and ex
 in place of the valid token. The demo answers 200, so the finding is Failed with Critical severity, and the
 recommendation is to check the caller's access on every operation.
 
-**The sound version** checks the caller's permissions as well as their identity, as `get_order` does with
-`full_access`, and answers 403 when access is missing.
+**The sound version** (`reports-access` off) checks the caller's permissions as well as their identity, as
+`get_order` does with `full_access`, and answers 403 when access is missing.
 
 **Try it:**
 `curl -i -H "Authorization: Bearer demo-viewer-token" http://127.0.0.1:8090/reports` answers 200.
@@ -111,7 +159,7 @@ connection. It then gets a server error for an order that was in fact placed, an
 **How ChaosLab finds it:** the Duplicate Request scenario sends two copies with the same key. One of them gets a
 server error, so the finding is Failed with High severity.
 
-**The sound version** looks the key up first. When it's already stored, it returns the stored result without
+**The sound version** (`idempotency-crash` off) looks the key up first. When it's already stored, it returns the stored result without
 creating anything. Storing a key and creating the order happen in one transaction. ChaosLab then reports Passed,
 since both copies get the same order `id` back.
 
@@ -134,8 +182,8 @@ to every caller of the quote.
 dependency simulator (see [Testing the dependency path](#testing-the-dependency-path)). The quote doesn't answer
 before ChaosLab's request timeout, so the finding is Failed with High severity.
 
-**The sound version** sets a short timeout on the call, and either answers 502 at once or quotes from a recent
-cached rate.
+**The sound version** (`quote-no-fallback` off) sets a short timeout on the call, and either answers 502 at once or
+quotes from a recent cached rate. The demo's does both: see [Seeded defects](#seeded-defects).
 
 **Try it:** start the demo with `RATES_URL=http://127.0.0.1:9` (nothing listens there), then
 `curl -i -H "Authorization: Bearer demo-token" http://127.0.0.1:8090/orders/7/quote` answers 500.

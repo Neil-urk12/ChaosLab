@@ -488,6 +488,10 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         // One 429 with Retry-After: 1, waited out before the call the dependency answered.
         var throttled = Check(throttle, 200, [true, false], (ScoringCategory.RateLimit, ResilienceFindingOutcome.Passed));
         Assert.True(throttled[1] - throttled[0] >= 1000, $"The second call came {throttled[1] - throttled[0]} ms after the 429.");
+        // The runner waits out Retry-After too before its recovery request, so a target still honouring it isn't met by the next fault.
+        var throttleRows = executions[throttle].Observations.OrderBy(o => o.AttemptNo).ToList();
+        var gap = throttleRows[^1].RequestStartedAt - throttleRows[^2].RequestCompletedAt!.Value;
+        Assert.True(gap >= TimeSpan.FromSeconds(1), $"The recovery request came {gap.TotalMilliseconds} ms after the faulted one.");
         // A body the target could not read, answered with a controlled 502.
         Check(malformed, 502, [true], (ScoringCategory.ResponseValidation, ResilienceFindingOutcome.Passed));
         Check(empty, 502, [true], (ScoringCategory.ResponseValidation, ResilienceFindingOutcome.Passed));
