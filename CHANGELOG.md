@@ -118,6 +118,11 @@ by date.
   the target for closing the connection. A value that a global header replaces isn't
   checked, since it is never sent.
 
+- A credential or secret header saved before `Credentials:Key` was removed or became
+  invalid was reported as one that could not be decrypted, asking for it again. Before,
+  the scenario, or the whole run when the reset request used it, ended with an internal
+  error.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

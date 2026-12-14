@@ -19,6 +19,9 @@ public sealed class CredentialProtectorTests
         var protector = With(key);
         Assert.False(protector.IsConfigured);
         Assert.Throws<InvalidOperationException>(() => protector.Protect("secret", Guid.NewGuid()));
+        // A secret saved under a key that is gone reads as undecryptable, so callers ask for it again.
+        var owner = Guid.NewGuid();
+        Assert.Null(protector.TryUnprotect(With(NewKey()).Protect("secret", owner), owner));
     }
 
     [Fact]

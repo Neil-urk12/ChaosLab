@@ -45,13 +45,14 @@ public sealed class CredentialProtector
         return output;
     }
 
-    // Null when the ciphertext does not decrypt with the current key, e.g. after Credentials:Key changed.
+    // Null when the ciphertext does not decrypt with the current key, e.g. after Credentials:Key changed or was removed,
+    // so callers ask for the secret again rather than fail with an internal error.
     public string? TryUnprotect(byte[] cipherText, Guid owner)
     {
-        if (cipherText.Length < NonceSize + TagSize)
+        if (key is null || cipherText.Length < NonceSize + TagSize)
             return null;
         var data = new byte[cipherText.Length - NonceSize - TagSize];
-        using var aes = new AesGcm(Key, TagSize);
+        using var aes = new AesGcm(key, TagSize);
         try
         {
             aes.Decrypt(cipherText.AsSpan(0, NonceSize), cipherText.AsSpan(NonceSize + TagSize),
