@@ -129,6 +129,34 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal("/me", Assert.Single(spec!.Endpoints).Path);
     }
 
+    // The YAML reader recurses once per level, so deep nesting would end the process with a stack overflow, and it copies
+    // every alias, so nested ones would take gigabytes. Both are refused before parsing; a few aliases still import.
+    [Fact]
+    public async Task Import_refuses_yaml_nested_too_deep_or_expanding_too_far()
+    {
+        async Task<(ParsedSpec?, List<SpecIssue>)> Read(string extra) => await SpecDocument.ReadAsync(Spec + "\n" + extra, CancellationToken.None);
+
+        var (deep, deepIssues) = await Read("x-deep:\n  " + string.Concat(Enumerable.Repeat("- ", 5000)) + "x\n");
+        Assert.Null(deep);
+        Assert.Equal(new SpecIssue(IssueSeverity.Error, "document", "The document is nested more than 64 levels deep."), Assert.Single(deepIssues));
+
+        var (expanded, expandedIssues) = await Read("x-a0: &a0 [lol]\n" + string.Concat(Enumerable.Range(1, 7)
+            .Select(i => $"x-a{i}: &a{i} [{string.Join(",", Enumerable.Repeat($"*a{i - 1}", 10))}]\n")));
+        Assert.Null(expanded);
+        Assert.Equal(new SpecIssue(IssueSeverity.Error, "document", "The document has more than 1,000,000 nodes once its YAML aliases are expanded."),
+            Assert.Single(expandedIssues));
+
+        // An alias before its anchor ends would go uncounted, so it is refused: here a reversed chain of the same size.
+        var (reversed, reversedIssues) = await Read(string.Concat(Enumerable.Range(0, 7)
+            .Select(i => $"x-a{i}: &a{i} [{string.Join(",", Enumerable.Repeat($"*a{i + 1}", 10))}]\n")) + "x-a7: &a7 [lol]\n");
+        Assert.Null(reversed);
+        Assert.Equal(new SpecIssue(IssueSeverity.Error, "document", "The YAML alias *a1 is used before its anchor's node ends."),
+            Assert.Single(reversedIssues));
+
+        var (reused, _) = await Read("x-a0: &a0 {description: shared}\nx-a1: *a0\n");
+        Assert.NotNull(reused);
+    }
+
     [Fact]
     public async Task Import_reports_unparseable_document()
     {

@@ -4,6 +4,7 @@ using Backend.Domain.Entities;
 using Backend.Domain.Enums;
 using Microsoft.OpenApi;
 using Microsoft.OpenApi.Reader;
+using SharpYaml.Events;
 
 namespace Backend.Features.ApiSpecs;
 
@@ -24,6 +25,10 @@ public sealed record ParsedSpec(
 public static partial class SpecDocument
 {
     public const int MaxBytes = 5 * 1024 * 1024;
+    // The JSON the spec is stored as allows no more (JsonDocument's default MaxDepth).
+    public const int MaxDepth = 64;
+    // Nodes after alias expansion: about 250 MB once parsed.
+    public const int MaxNodes = 1_000_000;
     public static readonly string[] Methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
     public static async Task<(ParsedSpec? Spec, List<SpecIssue> Issues)> ReadAsync(string text, CancellationToken cancellationToken)
@@ -36,6 +41,11 @@ public static partial class SpecDocument
         ReadResult result;
         try
         {
+            if (format == ApiSpecFormat.Yaml && YamlLimitError(text) is { } limit)
+            {
+                issues.Add(new(IssueSeverity.Error, "document", limit));
+                return (null, issues);
+            }
             result = OpenApiDocument.Parse(text, format == ApiSpecFormat.Json ? "json" : "yaml", settings);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -100,6 +110,48 @@ public static partial class SpecDocument
             info.ValueKind == JsonValueKind.Object && info.TryGetProperty("version", out var label) ? label.GetString() : null,
             document,
             endpoints), issues);
+    }
+
+    // The YAML reader recurses once per nesting level, so a deep document overflows the stack and ends the process, and it
+    // copies every alias, so a few hundred bytes of nested aliases take gigabytes. SharpYaml's event stream does neither,
+    // so both are measured on it before parsing. A syntax error throws here and is reported like the parser's own.
+    private static string? YamlLimitError(string text)
+    {
+        var parser = SharpYaml.Parser.CreateParser(new StringReader(text));
+        var open = new Stack<(string? Anchor, long Start)>();
+        var sizes = new Dictionary<string, long>();
+        long nodes = 0;
+        while (parser.MoveNext())
+        {
+            switch (parser.Current)
+            {
+                case AnchorAlias alias:
+                    // YAML allows an alias only after its anchor's node ends. SharpYaml resolves earlier ones too, and those
+                    // would go uncounted here.
+                    if (!sizes.TryGetValue(alias.Value, out var size))
+                        return $"The YAML alias *{alias.Value} is used before its anchor's node ends.";
+                    nodes += size;
+                    break;
+                case SharpYaml.Events.Scalar scalar:
+                    nodes++;
+                    if (scalar.Anchor is { } anchor)
+                        sizes[anchor] = 1;
+                    break;
+                case SequenceStart or MappingStart:
+                    open.Push((((NodeEvent)parser.Current).Anchor, nodes++));
+                    if (open.Count > MaxDepth)
+                        return $"The document is nested more than {MaxDepth} levels deep.";
+                    break;
+                case SequenceEnd or MappingEnd:
+                    var (name, start) = open.Pop();
+                    if (name is not null)
+                        sizes[name] = nodes - start;
+                    break;
+            }
+            if (nodes > MaxNodes)
+                return FormattableString.Invariant($"The document has more than {MaxNodes:N0} nodes once its YAML aliases are expanded.");
+        }
+        return null;
     }
 
     // The serialized document reports the library's version, so the declared one is read from the source text.

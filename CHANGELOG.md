@@ -96,6 +96,14 @@ by date.
   `TypeError: undefined is not a function` when sorting findings, copying and sorting the
   array with `[...findings].sort(...)` instead of `Array.prototype.toSorted`.
 
+- A YAML spec nested more than 64 levels deep was refused with an import error. Before,
+  about 10 KB of nesting overflowed the parser's stack and ended the backend process,
+  with every run in progress.
+
+- A YAML spec whose aliases expanded to more than 1,000,000 nodes was refused with an
+  import error. Before, a few hundred bytes of nested aliases could use gigabytes of
+  memory while parsing.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
