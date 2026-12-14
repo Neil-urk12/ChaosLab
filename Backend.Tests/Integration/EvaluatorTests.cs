@@ -59,6 +59,32 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
+    public void A_failure_the_fault_showed_survives_a_broken_invariant_and_an_unjudged_recovery()
+    {
+        var forbidden = Parameters(new { credential = "forbidden" });
+
+        // The built-in rule already failed it: the broken invariant does not replace its problem, and so its advice.
+        var refused = new Invariant(InvariantType.StatusCodeIn, new(Codes: [401, 403]), null);
+        var answered = Evaluator.Evaluate(ScenarioType.AuthExpiry, forbidden, [refused],
+            [Observation(1, "baseline", 200), Observation(2, "fault", 200, sent: "forbidden"), Observation(3, "recovery", 200)]).Single();
+        Assert.Equal((Failed, RecommendationSeverity.Critical, Evaluator.Problem.AnsweredWithoutAccess),
+            (answered.Outcome, answered.Severity, answered.Problem));
+        Assert.True(answered.Evidence.RootElement.GetProperty("invariantViolated").GetBoolean());
+
+        // No baseline, and the request after the fault was rejected (the record already exists): recovery is unknown,
+        // but the account without access was still answered.
+        (ResilienceFindingOutcome, RecommendationSeverity) Unjudged(int status)
+        {
+            var finding = Evaluator.Evaluate(ScenarioType.AuthExpiry, forbidden, [],
+                [Observation(1, "fault", status, sent: "forbidden"), Observation(2, "recovery", 409)]).Single();
+            return (finding.Outcome, finding.Severity);
+        }
+        Assert.Equal((Failed, RecommendationSeverity.Critical), Unjudged(201));
+        // A fault that passed still can't pass without a recovery to judge.
+        Assert.Equal(Inconclusive, Unjudged(403).Item1);
+    }
+
+    [Fact]
     public void Slow_drip_needs_a_body_large_enough_to_hold_the_target()
     {
         ResilienceFindingOutcome Drip(long bytes, string? error = null, ObservationOutcomeType outcome = ObservationOutcomeType.Forwarded) =>

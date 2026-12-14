@@ -119,7 +119,10 @@ public static class Evaluator
         var checks = invariants.Select((invariant, index) => (invariant.Type, Result: CheckInvariant(type, invariant, index, observations, faults))).ToList();
         // The invariants belong to the scenario's own finding, not to the extra ones a Dependency failure adds.
         var first = rated[0].Verdict;
-        if (checks.Where(check => check.Result.State == Check.Violated).Select(check => check.Result.Detail).FirstOrDefault() is { } violated)
+        var violated = checks.Where(check => check.Result.State == Check.Violated).Select(check => check.Result.Detail).FirstOrDefault();
+        // A verdict that already failed keeps its own, more specific problem and advice (an account without access that
+        // got an answer); its evidence still lists the broken invariant.
+        if (violated is not null && first.Outcome != ResilienceFindingOutcome.Failed)
             first = first with
             {
                 Outcome = ResilienceFindingOutcome.Failed,
@@ -130,7 +133,7 @@ public static class Evaluator
                 // A broken rule about duplicates is the side effect PROJECT.md 15.1 gives idempotency advice for.
                 Problem = type == ScenarioType.DuplicateRequest ? Problem.DuplicateSideEffects : Problem.InvariantViolated
             };
-        else if (first.NeedsReadBack && checks.Any(check => check is { Type: InvariantType.MaxRecordsAfterDuplicates, Result.State: Check.Held }))
+        else if (violated is null && first.NeedsReadBack && checks.Any(check => check is { Type: InvariantType.MaxRecordsAfterDuplicates, Result.State: Check.Held }))
             first = first with
             {
                 Outcome = ResilienceFindingOutcome.Passed,
@@ -528,11 +531,13 @@ public static class Evaluator
     }
 
     // The fault's own verdict, lowered by the request sent after it: a target that does not answer normally again has
-    // not recovered, and a baseline that never worked decides nothing.
+    // not recovered, and a baseline that never worked decides nothing. Without a baseline, a rejected request after the
+    // fault leaves recovery unknown, but does not undo a failure the fault itself showed.
     private static Verdict After(Verdict fault, HttpObservation? baseline, HttpObservation probe, string seen)
     {
         var recovery = Compare(baseline, probe, "The request after the fault", fault.NotProven);
-        var lowered = recovery.Outcome == ResilienceFindingOutcome.Inconclusive
+        var lowered = (recovery.Outcome == ResilienceFindingOutcome.Inconclusive
+                && (baseline is not null || fault.Outcome != ResilienceFindingOutcome.Failed))
             || (recovery.Outcome == ResilienceFindingOutcome.Failed && fault.Outcome != ResilienceFindingOutcome.Failed)
             || (recovery.Outcome == ResilienceFindingOutcome.Degraded && fault.Outcome == ResilienceFindingOutcome.Passed);
         return (lowered ? recovery : fault) with { Expected = fault.Expected, Observed = seen };

@@ -123,6 +123,14 @@ by date.
   the scenario, or the whole run when the reset request used it, ended with an internal
   error.
 
+- A failed finding kept its own problem and recommendation when a developer invariant
+  was also broken, such as "Check the caller's access on every operation" for an account
+  without access that was answered. Before, it got the generic invariant advice.
+
+- With baseline requests off, a finding the fault had already failed stayed Failed when
+  the request after the fault was rejected with a 4xx. Before, it became Inconclusive and
+  left the score, Critical severity included.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
