@@ -9,6 +9,14 @@ by date.
 
 ### Added
 
+- The demo API turned each weak spot into a defect that `DEFECTS` switched on or off, and
+  added five more, so every score category had one: an accepted expired token, a dropped
+  lookup that broke the next one, retries without a pause, a 429's `Retry-After` ignored,
+  and a rates answer used unchecked. `DEFECTS=none` gave the sound demo, which scored 100.
+  Left unset, the demo behaved as before. It also took a reset request, `POST /test/reset`.
+  `validate_score.py` ran the sound demo and each defect alone against a running ChaosLab
+  and reported which categories moved: each defect lowered only its own.
+
 - The New Run page warned that a run would not be scored when a selected scenario was
   going to be skipped for a gap in the settings: an Authentication Expiry scenario with no
   stored credential, or no credential of an account without access, or a dependency
@@ -35,6 +43,15 @@ by date.
   someone reading only the PDF saw every finding as Inconclusive with no reason given.
 
 ### Changed
+
+- A write's scenario sent three baseline samples, like a read, when the target had a reset
+  request, and was judged against the slowest. The reset ran before each sample, so each
+  met the same state. Without a reset request a write still sent one sample.
+
+- After a 429 Throttle in the dependency path, the runner waited out `Retry-After` before
+  its recovery request, as it did in the runner's path. Before, a target that honoured
+  `Retry-After` was still leaving its dependency alone when the next scenarios ran, and
+  their dependency faults were skipped as not in the path, which left the run unscored.
 
 - A Duplicate Request finding was Inconclusive when no copy was accepted, including when
   every copy got a server error or no response. Before, any server error made it Failed,

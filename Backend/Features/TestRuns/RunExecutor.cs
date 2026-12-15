@@ -455,10 +455,12 @@ public sealed class RunExecutor(
         if (execution.ScenarioType == ScenarioType.Baseline
             || (context.Config.BaselineRequests && execution.ScenarioType != ScenarioType.DuplicateRequest))
         {
-            // A read sends several samples, so one fast answer can't set the bar (PROJECT.md 26, open decision 19); a
-            // write sends one, so the target gets no extra records.
+            // Several samples, so one fast answer can't set the bar (PROJECT.md 26, open decision 19). A write sends
+            // them only when the target has a reset request, which runs before each one: every sample then meets the
+            // same state and leaves no extra record. Without one a write sends one sample, as a second would meet the
+            // record the first created or deleted.
             var samples = new List<HttpObservation>();
-            for (var count = CreateRun.IsStateChanging(execution.HttpMethod) ? 1 : BaselineSamples; samples.Count < count;)
+            for (var count = CreateRun.IsStateChanging(execution.HttpMethod) && !resets ? 1 : BaselineSamples; samples.Count < count;)
             {
                 if (await ResetStepAsync() is { } resetFailed)
                     return (ScenarioExecutionStatus.Failed, resetFailed);
@@ -511,6 +513,12 @@ public sealed class RunExecutor(
                     }
                     faults = [.. burstFaults];
                 }
+                // A target that honours Retry-After leaves its dependency alone until it has passed: wait it out, as in
+                // the runner's path, so the recovery shows the target once its dependency may be called again, and the
+                // next scenario's fault isn't missed by a target still waiting (it would be Skipped as not in the path).
+                if (execution.ScenarioType == ScenarioType.Throttle429)
+                    await Task.Delay(TimeSpan.FromSeconds(Math.Min(parameters.GetProperty("retryAfterSeconds").GetInt32(),
+                        context.Config.Target.RequestTimeoutSeconds)), time, cancellationToken);
                 var recovery = await RecordAsync(SendAsync(context, execution, prepared, prepared.Create(), ++attempt, null,
                     await RecoveryAsync(), cancellationToken));
                 // An open breaker turns the next request away too, until it closes: ask again until the target answers
