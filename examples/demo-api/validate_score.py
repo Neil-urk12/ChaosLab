@@ -8,7 +8,8 @@ environment so it can start uvicorn:
     CHAOSLAB_PASSWORD=... .venv/bin/python validate_score.py --chaoslab http://127.0.0.1:5274 --username admin
 
 It creates a new project each time, on the ChaosLab instance it's given: use a test instance. The demo listens on
---port (8090) for the length of the check, so stop any other demo first. --runs repeats each variant, to see whether a
+--port (8090) for the length of the check, so stop any other demo first. If ChaosLab runs in a container, pass
+--demo-url with the address it reaches the demo at, such as http://host.docker.internal:8090. --runs repeats each variant, to see whether a
 score moves between identical runs; --json writes every run's results to a file.
 """
 
@@ -86,11 +87,11 @@ class Demo:
         self.process.wait(10)
 
 
-def set_up(chaoslab, demo_url):
+def set_up(chaoslab, local_url, demo_url):
     """A project for the demo with the scenarios the check runs. Returns its id and the ids of the enabled scenarios."""
     project = chaoslab.call("POST", "/api/projects", {"name": f"Demo API seeded defects {time.strftime('%Y-%m-%d %H:%M')}"})
     pid = project["id"]
-    spec = urllib.request.urlopen(f"{demo_url}/openapi.json").read().decode()
+    spec = urllib.request.urlopen(f"{local_url}/openapi.json").read().decode()
     chaoslab.call("POST", f"/api/projects/{pid}/spec", {"source": "Paste", "content": spec})
     chaoslab.call("PUT", f"/api/projects/{pid}/environment", {
         "baseUrl": demo_url, "kind": "Test", "requestTimeoutSeconds": 10, "verifyTls": True, "authorized": True,
@@ -150,6 +151,9 @@ def main():
     parser.add_argument("--chaoslab", default="http://127.0.0.1:5274")
     parser.add_argument("--username", required=True)
     parser.add_argument("--port", type=int, default=8090)
+    parser.add_argument("--demo-url",
+                        help="The demo's address as ChaosLab reaches it, when that differs from http://127.0.0.1:--port, "
+                             "for example http://host.docker.internal:8090 when ChaosLab runs in a container.")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--variants", default=",".join(["none", *EXPECTED, "default"]),
                         help="Comma-separated variants, each run on its own: a defect's name, `none` for the sound "
@@ -165,9 +169,10 @@ def main():
     variants = ["none", *[name for name in variants if name != "none"]]
 
     chaoslab = ChaosLab(args.chaoslab, args.username, password)
-    demo_url = f"http://127.0.0.1:{args.port}"
+    local_url = f"http://127.0.0.1:{args.port}"
+    demo_url = (args.demo_url or local_url).rstrip("/")
     with Demo(args.port, "none", None):
-        pid, scenario_ids, simulator = set_up(chaoslab, demo_url)
+        pid, scenario_ids, simulator = set_up(chaoslab, local_url, demo_url)
     print(f"Project {pid}: {len(scenario_ids)} scenarios per run.", flush=True)
 
     results = {}
