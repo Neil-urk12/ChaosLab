@@ -30,6 +30,15 @@ Run lint, typecheck, and tests before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
+## Server address
+
+- The app has no built-in server. It opens on the connect screen (`src/app/connect.tsx`) until an address is saved, and the sign-in and "Can't reach ChaosLab" screens offer **Change server**.
+- The address is stored in `expo-secure-store` under `chaoslab.serverUrl`, next to the token keys in `src/lib/api.ts`. Don't add a native package for it: Expo Go must keep working.
+- `EXPO_PUBLIC_API_URL` only pre-fills the connect screen. Never use it as a server until the user presses **Connect**.
+- Normalize an address with `normalizeServerUrl` (trimmed, no trailing slashes, `http://` or `https://` only) and check it with `probeServer` before saving it.
+- Switching to another server must drop the saved tokens and cached results (`saveServerUrl`), so one instance's credentials and data never reach another.
+- `createClient` in `src/lib/client.ts` reads the base URL on every request and has no React Native imports, so it stays testable with `node --test`.
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `pnpm dlx eas-cli@latest <command>`; substitute that for bare `eas` in docs examples.
