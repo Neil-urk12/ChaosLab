@@ -38,7 +38,7 @@ public static class ChangePassword
             });
         }
 
-        logger.LogInformation("User {UserId} changed their password; existing refresh tokens revoked.", user.Id);
+        logger.LogInformation("User {UserId} changed their password; existing bearer tokens revoked.", user.Id);
         // Re-issue the web cookie with the new claims and security stamp. Bearer clients sign in again.
         await signIn.RefreshSignInAsync(user);
         return TypedResults.NoContent();

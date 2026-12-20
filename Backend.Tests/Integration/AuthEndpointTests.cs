@@ -116,6 +116,8 @@ public sealed class AuthEndpointTests(PostgreSqlFixture postgres)
                             currentPassword = admin.Password,
                             newPassword = TestAuth.ChangedPassword
                         })).StatusCode);
+        // The access token from before the change is signed out at once; the anonymous endpoints below still take it.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/auth/refresh",
                         new
                         {
@@ -218,6 +220,7 @@ public sealed class AuthEndpointTests(PostgreSqlFixture postgres)
 
         mobile.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.AccessToken);
         Assert.Equal(HttpStatusCode.NoContent, (await mobile.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await mobile.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await mobile.PostAsJsonAsync("/api/auth/refresh",
                         new
                         {

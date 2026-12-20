@@ -220,7 +220,7 @@ Instance authentication is separate from target API credentials. The first Super
 ## 9.2 Sessions
 
 - Web clients: HttpOnly, Secure, SameSite=Lax cookie from `POST /api/auth/login`.
-- Mobile clients: Identity bearer tokens (15-minute access token) with refresh.
+- Mobile clients: Identity bearer tokens (15-minute access token) with refresh. Every bearer request checks the account's security stamp, so a password change or reset, disable, delete or mobile logout ends the account's access tokens on their next request, not when they expire. The cookie is rechecked every minute.
 - Every endpoint requires sign-in by default. An account with `MustChangePassword` can reach only `me`, `change-password`, and `logout`.
 - Failed logins count toward lockout. Login accepts a username or an email.
 
