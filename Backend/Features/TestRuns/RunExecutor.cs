@@ -16,7 +16,7 @@ namespace Backend.Features.TestRuns;
 // executions, up to the run's concurrency at once, each endpoint's in order, then the writes one at a time
 // (ExecuteRunAsync); with a reset request, the target is reset before the run and before each step of a write. A scenario the runner
 // itself failed is tried again up to the run's runner retries. Each scenario sends optional baseline requests (three for
-// a read, one for a write), then the fault. Latency, Timeout / Drop and Duplicate Request are direct requests; 5xx Storm, 429 Throttle, Malformed JSON, Empty Response, Slow Drip and Auth Expiry go
+// a read, and for a write three with a reset request or one without), then the fault. Latency, Timeout / Drop and Duplicate Request are direct requests; 5xx Storm, 429 Throttle, Malformed JSON, Empty Response, Slow Drip and Auth Expiry go
 // through the FaultInjector (PROJECT.md 10). Dependency failure, and those four injector faults when their path is the
 // dependency's, arm the DependencySimulator in the target's outbound path instead.
 // Every request is stored as an HttpObservation, and each completed scenario is evaluated into its findings
