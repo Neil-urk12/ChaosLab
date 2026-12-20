@@ -9,8 +9,10 @@ environment so it can start uvicorn:
 
 It creates a new project each time, on the ChaosLab instance it's given: use a test instance. The demo listens on
 --port (8090) for the length of the check, so stop any other demo first. If ChaosLab runs in a container, pass
---demo-url with the address it reaches the demo at, such as http://host.docker.internal:8090. --runs repeats each variant, to see whether a
-score moves between identical runs; --json writes every run's results to a file.
+--demo-url with the address it reaches the demo at, such as http://host.docker.internal:8090: the demo then listens on
+every interface instead of 127.0.0.1 only, and on Linux the container needs host.docker.internal mapped to the host
+(`--add-host=host.docker.internal:host-gateway`, or `extra_hosts` in compose.yaml). --runs repeats each variant, to see
+whether a score moves between identical runs; --json writes every run's results to a file.
 """
 
 import argparse
@@ -63,15 +65,16 @@ class ChaosLab:
 class Demo:
     """The demo API with the given DEFECTS, for the length of a `with` block."""
 
-    def __init__(self, port, defects, rates_url):
-        self.port, self.defects, self.rates_url = port, defects, rates_url
+    def __init__(self, port, defects, rates_url, host="127.0.0.1"):
+        self.port, self.defects, self.rates_url, self.host = port, defects, rates_url, host
 
     def __enter__(self):
         env = {**os.environ, "PORT": str(self.port), "DEFECTS": self.defects or "none"}
         if self.rates_url:
             env["RATES_URL"] = self.rates_url
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "main:app", "--port", str(self.port), "--log-level", "warning"],
+            [sys.executable, "-m", "uvicorn", "main:app", "--host", self.host, "--port", str(self.port),
+             "--log-level", "warning"],
             cwd=HERE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
             try:
@@ -171,7 +174,9 @@ def main():
     chaoslab = ChaosLab(args.chaoslab, args.username, password)
     local_url = f"http://127.0.0.1:{args.port}"
     demo_url = (args.demo_url or local_url).rstrip("/")
-    with Demo(args.port, "none", None):
+    # A ChaosLab in a container reaches the demo from outside the host's loopback, so it listens on every interface then.
+    host = "127.0.0.1" if demo_url == local_url else "0.0.0.0"
+    with Demo(args.port, "none", None, host):
         pid, scenario_ids, simulator = set_up(chaoslab, local_url, demo_url)
     print(f"Project {pid}: {len(scenario_ids)} scenarios per run.", flush=True)
 
@@ -180,7 +185,7 @@ def main():
         defects = {"none": "none", "default": DEFAULT}.get(variant, variant)
         results[variant] = []
         for _ in range(args.runs):
-            with Demo(args.port, defects, simulator):
+            with Demo(args.port, defects, simulator, host):
                 results[variant].append(summary(run(chaoslab, pid, scenario_ids)))
             last = results[variant][-1]
             print(f"{variant:24} run {last['run']:3}  {last['status']:20} score {last['score']}  "
