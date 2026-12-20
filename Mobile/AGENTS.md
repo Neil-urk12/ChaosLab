@@ -34,8 +34,9 @@ Run lint, typecheck, and tests before declaring any task done.
 
 - The app has no built-in server. It opens on the connect screen (`src/app/connect.tsx`) until an address is saved, and the sign-in and "Can't reach ChaosLab" screens offer **Change server**.
 - The address is stored in `expo-secure-store` under `chaoslab.serverUrl`, next to the token keys in `src/lib/api.ts`. Don't add a native package for it: Expo Go must keep working.
-- `EXPO_PUBLIC_API_URL` only pre-fills the connect screen. Never use it as a server until the user presses **Connect**.
-- Normalize an address with `normalizeServerUrl` (trimmed, no trailing slashes, `http://` or `https://` only) and check it with `probeServer` before saving it.
+- `EXPO_PUBLIC_API_URL` only pre-fills the connect screen. Never use it as a server until the user presses **Connect** (or the keyboard's Go key).
+- Normalize an address with `normalizeServerUrl` (trimmed, no trailing slashes, `http://` or `https://` with a host, an optional path, and no spaces, query, or fragment) and check it with `probeServer` before saving it.
+- `probeServer` takes a 401 from `/api/auth/me` as proof that ChaosLab answers there, and a 5xx or no answer as unreachable. Keep that endpoint answering 401 without a token, or the connect screen rejects every server.
 - Switching to another server must drop the saved tokens and cached results (`saveServerUrl`), so one instance's credentials and data never reach another.
 - `createClient` in `src/lib/client.ts` reads the base URL on every request and has no React Native imports, so it stays testable with `node --test`.
 
