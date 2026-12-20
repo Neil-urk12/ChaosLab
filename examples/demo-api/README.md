@@ -100,6 +100,11 @@ Dependency failure in the dependency path. `--runs 5` repeats each variant, to s
 identical runs, and `--json results.json` keeps every run's categories and findings. Run it against a test
 instance of ChaosLab: it leaves a new project behind each time.
 
+With ChaosLab in a container, pass `--demo-url` with the demo's address as the container sees it, such as
+`http://host.containers.internal:8090` under Podman. The demo then listens on every interface, not only `127.0.0.1`,
+for the length of the check. Under Docker on Linux, the container also needs `host.docker.internal` mapped to the
+host (`--add-host=host.docker.internal:host-gateway`).
+
 ## Tokens
 
 | Bearer token | Meaning |
