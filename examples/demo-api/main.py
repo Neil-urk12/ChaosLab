@@ -258,8 +258,10 @@ def place_order(
                 created = {"id": max(orders, default=0) + 1, **order.model_dump(), "_key": idempotency_key}
                 orders[created["id"]] = created
                 return created
-    created = {"id": max(orders, default=0) + 1, **order.model_dump()}
-    orders[created["id"]] = created
+    # The same lock as a keyed order, so two orders placed at once can't take the same id.
+    with orders_lock:
+        created = {"id": max(orders, default=0) + 1, **order.model_dump()}
+        orders[created["id"]] = created
     return created
 
 
