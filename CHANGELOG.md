@@ -109,6 +109,13 @@ by date.
 
 ### Fixed
 
+- A disabled, deleted or reset account's bearer access token stopped working on its next
+  request, and so did a token whose user changed their password or signed out on mobile.
+  Before, it worked until it expired, up to 15 minutes: a deleted account could still
+  create a project, and a reset account's token skipped the hold on a pending password
+  change. Each bearer request now checks the account's security stamp, which costs one
+  user lookup.
+
 - Mobile: opening a run screen no longer crashed on Hermes with
   `TypeError: undefined is not a function` when sorting findings, copying and sorting the
   array with `[...findings].sort(...)` instead of `Array.prototype.toSorted`.

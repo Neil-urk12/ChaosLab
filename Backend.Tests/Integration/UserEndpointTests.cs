@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Backend.Features.Auth;
 using Backend.Features.Projects;
@@ -231,6 +232,39 @@ public sealed class UserEndpointTests(PostgreSqlFixture postgres)
         Assert.DoesNotContain(team.Members, member => member.UserId == id);
         Assert.Contains(team.Removed, member => member.UserId == id);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/users/{id}")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("disable")]
+    [InlineData("delete")]
+    [InlineData("reset")]
+    public async Task Disabling_deleting_or_resetting_an_account_ends_its_bearer_token_at_once(string action)
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var admin = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (id, _) = await CreatePriyaAsync(factory, admin);
+        using var mobile = TestAuth.CreateClient(factory);
+        var token = await mobile.PostAsJsonAsync("/api/auth/token", new { identifier = "priya", password = TestAuth.ChangedPassword });
+        Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+        mobile.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", (await token.Content.ReadFromJsonAsync<TokenResponse>())!.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await mobile.GetAsync("/api/projects")).StatusCode);
+
+        var changed = action switch
+        {
+            "disable" => await admin.PutAsJsonAsync($"/api/users/{id}/disabled", new { disabled = true }),
+            "delete" => await admin.DeleteAsync($"/api/users/{id}"),
+            _ => await admin.PostAsJsonAsync($"/api/users/{id}/password", new { password = TemporaryPassword })
+        };
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+        // The access token hasn't expired, but it is signed out on its next request, for reads and writes alike.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await mobile.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await mobile.GetAsync("/api/projects")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await mobile.PostAsJsonAsync("/api/projects", new { name = "Payments" })).StatusCode);
+        // The admin's own session is untouched.
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/projects")).StatusCode);
     }
 
     [Fact]

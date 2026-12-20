@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Backend.Features.ApiSpecs;
 using Backend.Features.Auth;
 using Backend.Features.Environments;
@@ -131,6 +132,20 @@ app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
+// A bearer access token carries the security stamp, but the bearer handler never checks it, so a disabled, deleted or
+// reset account's token would work until it expired, up to 15 minutes (NEI-98). Check it on every bearer request and
+// treat a stale token as signed out: protected endpoints answer 401, and anonymous ones, such as signing in again,
+// still work. The cookie is rechecked every minute by Identity's own validator. Costs one user lookup per request.
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true
+        && context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal)
+        && await context.RequestServices.GetRequiredService<SignInManager<User>>().ValidateSecurityStampAsync(context.User)
+            is not { IsDeleted: false })
+        context.User = new ClaimsPrincipal(new ClaimsIdentity());
+
+    await next(context);
+});
 app.UseAuthorization();
 
 var api = app.MapGroup("/api");

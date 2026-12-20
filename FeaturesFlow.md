@@ -142,7 +142,7 @@ Decided (PROJECT.md 26, 21 November 2026). Built: the AGPL-3.0 `LICENSE`; the pu
 
 1. The user selects Log out.
 2. The client calls the logout endpoint.
-3. Web: the cookie session ends. Mobile with a bearer token: the security stamp rotates, which revokes the user's refresh tokens on every device.
+3. Web: the cookie session ends. Mobile with a bearer token: the security stamp rotates, which revokes the user's access and refresh tokens on every device.
 4. Local session and user-specific application state are cleared.
 5. Redirect to the login page.
 
@@ -430,7 +430,7 @@ Built as the workspace Team page (`/team`). Only the SuperAdmin creates and mana
 4. At first sign-in the user must change the password (section 2.3) before anything else.
 5. A project Owner can then add the account to a project (section 2.8).
 6. Team lists every account with its status. The SuperAdmin can edit an account's name and email (not its username), reset its password to a new temporary one, disable or enable it, and delete it.
-7. A password reset, disable, or delete ends the person's existing sessions. A disabled account can't sign in but keeps its project memberships, and can't open those projects even from a session that hasn't ended yet; disabling it rotates the simulator token of any project where it could see it, and enabling it again doesn't change the token. A deleted account is removed from every project, rotating the simulator token of any project where it could see it, and its username and email stay reserved.
+7. A password reset, disable, or delete ends the person's existing sessions: bearer tokens on their next request, a web cookie within a minute. A disabled account can't sign in but keeps its project memberships, and can't open those projects even from a session that hasn't ended yet; disabling it rotates the simulator token of any project where it could see it, and enabling it again doesn't change the token. A deleted account is removed from every project, rotating the simulator token of any project where it could see it, and its username and email stay reserved.
 8. The SuperAdmin account can't be reset, disabled, or deleted here, and an account that is a project's only owner can't be deleted until someone else is made an owner.
 
 ---

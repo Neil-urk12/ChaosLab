@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Backend.Features.Auth;
 
-// Command: web clears the cookie; mobile rotates the security stamp so every refresh token stops working.
+// Command: web clears the cookie; mobile rotates the security stamp so every bearer token stops working.
 public static class Logout
 {
     public static async Task<NoContent> Handle(
@@ -15,13 +15,13 @@ public static class Logout
         var logger = loggers.CreateLogger(typeof(Logout).FullName!);
         await signIn.SignOutAsync();
 
-        // Bearer access tokens cannot be revoked one by one; they expire within 15 minutes.
-        // Rotating the stamp also signs the user out of their other devices.
+        // Rotating the stamp ends every access and refresh token the user holds, on this device and their others:
+        // bearer requests check the stamp each time (Program.cs).
         if ((await context.AuthenticateAsync(IdentityConstants.BearerScheme)).Succeeded
             && await users.GetUserAsync(principal) is { } user)
         {
             await users.UpdateSecurityStampAsync(user);
-            logger.LogInformation("User {UserId} signed out; bearer refresh tokens revoked.", user.Id);
+            logger.LogInformation("User {UserId} signed out; bearer tokens revoked.", user.Id);
         }
         else
         {

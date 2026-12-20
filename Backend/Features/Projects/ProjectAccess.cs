@@ -8,8 +8,8 @@ namespace Backend.Features.Projects;
 public static class ProjectAccess
 {
     // The caller's role on an active project, or null when they are not an active member (callers answer 404).
-    // A disabled account keeps its memberships but gets null too: its bearer token stays valid for up to 15 minutes and
-    // its cookie for up to a minute, and in that time it must not read the simulator token that disabling replaced.
+    // A disabled account keeps its memberships but gets null too: its cookie stays valid for up to a minute, and in that
+    // time it must not read the simulator token that disabling replaced. Its bearer token stops at once (Program.cs).
     public static Task<ProjectRole?> RoleAsync(
         ApplicationDbContext db, Guid projectId, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
