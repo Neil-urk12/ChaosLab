@@ -116,7 +116,7 @@ public sealed class AuthEndpointTests(PostgreSqlFixture postgres)
                             currentPassword = admin.Password,
                             newPassword = TestAuth.ChangedPassword
                         })).StatusCode);
-        // The access token from before the change is signed out at once; the anonymous endpoints below still take it.
+        // The access token from before the change is signed out at once, and so is the refresh token from that sign-in.
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/auth/refresh",
                         new
@@ -130,6 +130,8 @@ public sealed class AuthEndpointTests(PostgreSqlFixture postgres)
                     identifier = admin.Username,
                     password = TestAuth.ChangedPassword
                 });
+        // Signing in again works even with the stale token still in the header.
+        Assert.Equal(HttpStatusCode.OK, relogin.StatusCode);
         var fresh = (await relogin.Content.ReadFromJsonAsync<TokenResponse>())!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fresh.AccessToken);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/projects")).StatusCode);

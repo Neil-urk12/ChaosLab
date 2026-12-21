@@ -268,6 +268,40 @@ public sealed class UserEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Enabling_an_account_again_keeps_its_old_bearer_token_signed_out_and_leaves_other_tokens_working()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        var adminRequest = TestAuth.ValidAdmin();
+        using var admin = await TestAuth.SignedInAdminAsync(factory, adminRequest);
+        var (id, _) = await CreatePriyaAsync(factory, admin);
+        using var mobile = TestAuth.CreateClient(factory);
+        mobile.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await AccessTokenAsync(mobile, "priya", TestAuth.ChangedPassword));
+        using var adminMobile = TestAuth.CreateClient(factory);
+        adminMobile.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await AccessTokenAsync(adminMobile, adminRequest.Username!, adminRequest.Password!));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{id}/disabled", new { disabled = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{id}/disabled", new { disabled = false })).StatusCode);
+
+        // The token from before the disable stays signed out; signing in again gives a token that works.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await mobile.GetAsync("/api/auth/me")).StatusCode);
+        mobile.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await AccessTokenAsync(mobile, "priya", TestAuth.ChangedPassword));
+        Assert.Equal(HttpStatusCode.OK, (await mobile.GetAsync("/api/projects")).StatusCode);
+        // Another account's bearer token is untouched.
+        Assert.Equal(HttpStatusCode.OK, (await adminMobile.GetAsync("/api/projects")).StatusCode);
+    }
+
+    private static async Task<string> AccessTokenAsync(HttpClient client, string identifier, string password)
+    {
+        var token = await client.PostAsJsonAsync("/api/auth/token", new { identifier, password });
+        Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+        return (await token.Content.ReadFromJsonAsync<TokenResponse>())!.AccessToken;
+    }
+
+    [Fact]
     public async Task SuperAdmin_with_a_pending_password_change_cannot_create_accounts()
     {
         await using var database = await postgres.CreateDatabaseAsync();
