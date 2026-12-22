@@ -1,7 +1,7 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { api, loadServerUrl, onSignedOut, saveServerUrl } from './api';
-import { ApiError, normalizeServerUrl, probeServer } from './client';
+import { ApiError, normalizeServerUrl, probeServer, signInErrorMessage } from './client';
 
 // GET /api/auth/me
 export type Me = { id: string; userName: string; displayName: string; email: string | null; mustChangePassword: boolean; roles: string[] };
@@ -84,8 +84,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         // One message for every rejection: the server does not say whether the account exists or is locked.
         if (!(await api.login(identifier.trim(), password))) return 'Wrong username or password, or the account is temporarily locked.';
-      } catch {
-        return 'Could not reach the server. Check your connection and try again.';
+      } catch (e) {
+        return signInErrorMessage(e);
       }
       await loadUser();
       return null;

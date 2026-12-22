@@ -33,6 +33,19 @@ export async function probeServer(baseUrl: string, fetcher: typeof fetch = fetch
   }
 }
 
+// Whether ChaosLab itself answered with an error. A 502, 503 or 504 comes from a reverse proxy whose backend is down,
+// so, as in probeServer, it counts as no answer rather than as a server error.
+export function isServerError(status: number) {
+  return status >= 500 && status < 600 && (status < 502 || status > 504);
+}
+
+// Message for a sign-in whose login request threw: a server error names its status, anything else may be the connection.
+export function signInErrorMessage(error: unknown) {
+  return error instanceof ApiError && isServerError(error.status)
+    ? `The server hit an error (HTTP ${error.status}). Try again or check its logs.`
+    : 'Could not reach the server. Check your connection and try again.';
+}
+
 // `baseUrl` is read on every request, so a server change takes effect without a new client.
 export function createClient(baseUrl: () => string, store: TokenStore, onSignedOut: () => void, fetcher: typeof fetch = fetch) {
   let refreshing: Promise<Tokens | null> | null = null;
