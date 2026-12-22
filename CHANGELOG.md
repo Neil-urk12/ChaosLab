@@ -114,6 +114,8 @@ by date.
   down. Before, both said the server could not be reached. A 502, 503 or 504 from a
   reverse proxy, a 520 to 530 from Cloudflare, a 511 from a captive Wi-Fi login page, and
   no answer at all still say that.
+  On mobile, a server error while loading the profile right after sign-in still showed
+  "Can't reach ChaosLab".
 
 - A disabled, deleted or reset account's bearer access token stopped working on its next
   request, and so did a token whose user changed their password or signed out on mobile.
