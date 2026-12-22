@@ -20,3 +20,13 @@ for (const { name, status, message } of cases) {
 		await expect(page.getByRole('alert')).toHaveText(message);
 	});
 }
+
+test('sign-in explains a server error while loading the profile (500)', async ({ page }) => {
+	await page.route('**/api/auth/login', (route) => route.fulfill({ status: 200 }));
+	await page.route('**/api/auth/me', (route) => route.fulfill({ status: 500 }));
+	await page.goto('http://localhost:4173/login');
+	await page.getByLabel('Username or email', { exact: true }).fill('admin');
+	await page.getByLabel('Password', { exact: true }).fill('secret');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page.getByRole('alert')).toHaveText('The server hit an error (HTTP 500). Try again or check its logs.');
+});
