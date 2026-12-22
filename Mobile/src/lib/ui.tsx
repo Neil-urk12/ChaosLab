@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
 
 import type { FindingOutcome, Severity, TestRunStatus } from '@web/api';
+import { scoreLabel } from '@web/format';
 import type { FeedResult } from '@web/runs';
 
 import { useTheme, type Theme } from '@/constants/theme';
@@ -23,7 +24,9 @@ export const statusTone: Record<TestRunStatus, Tone> = {
 export const severityTone = (severity: Severity): Tone =>
   severity === 'Critical' || severity === 'High' ? 'bad' : severity === 'Medium' ? 'warn' : 'dim';
 
-export const scoreTone = (score: number | null | undefined): Tone => (score == null ? 'dim' : score >= 80 ? 'good' : score >= 60 ? 'warn' : 'bad');
+// Same bands as scoreLabel, on the rounded score that score() shows.
+export const scoreTone = (score: number | null | undefined): Tone =>
+  score == null ? 'dim' : ({ Good: 'good', Fair: 'warn', Poor: 'bad' } as const)[scoreLabel(score)];
 
 type TxtProps = TextProps & { variant?: 'body' | 'small' | 'label' | 'title' | 'big' | 'mono'; tone?: Tone | 'text' };
 
