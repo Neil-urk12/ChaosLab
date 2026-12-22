@@ -109,6 +109,11 @@ by date.
 
 ### Fixed
 
+- Sign-in on web and mobile said "The server hit an error (HTTP 500). Try again or check
+  its logs." when ChaosLab itself answered with a 5xx, for example while its database was
+  down. Before, both said the server could not be reached. A 502, 503 or 504 from a
+  reverse proxy, a 520 to 530 from Cloudflare, and no answer at all still say that.
+
 - A disabled, deleted or reset account's bearer access token stopped working on its next
   request, and so did a token whose user changed their password or signed out on mobile.
   Before, it worked until it expired, up to 15 minutes: a deleted account could still
