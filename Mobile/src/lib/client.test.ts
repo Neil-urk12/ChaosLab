@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ApiError, createClient, normalizeServerUrl, probeServer, type Tokens } from './client.ts';
+import { ApiError, createClient, normalizeServerUrl, probeServer, signInErrorMessage, type Tokens } from './client.ts';
 
 function setup(handler: (url: string, token: string | null) => Response, baseUrl = () => 'http://api') {
   let tokens: Tokens | null = { accessToken: 'old', refreshToken: 'r1' };
@@ -104,4 +104,27 @@ test('probing a server tells ChaosLab, another server, and no answer apart', asy
   const hanging = ((_: string, init: RequestInit) =>
     new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
   assert.equal(await probeServer('http://api', hanging, 10), 'unreachable');
+});
+
+test('a failed sign-in names a server error, and keeps the connection message for a proxy or no answer', async () => {
+  const unreachable = 'Could not reach the server. Check your connection and try again.';
+  // What the sign-in screen shows for each answer to POST /api/auth/token: null for credentials it rejects.
+  const shown = async (answer: () => Response) => {
+    const s = setup(answer);
+    try {
+      return (await s.client.login('admin', 'secret')) ? 'signed in' : null;
+    } catch (e) {
+      return signInErrorMessage(e);
+    }
+  };
+
+  assert.equal(await shown(() => new Response(null, { status: 401 })), null);
+  assert.equal(await shown(() => new Response(null, { status: 500 })), 'The server hit an error (HTTP 500). Try again or check its logs.');
+  for (const status of [502, 503, 504]) assert.equal(await shown(() => new Response(null, { status })), unreachable, String(status));
+  assert.equal(
+    await shown(() => {
+      throw new TypeError('Network request failed');
+    }),
+    unreachable,
+  );
 });
