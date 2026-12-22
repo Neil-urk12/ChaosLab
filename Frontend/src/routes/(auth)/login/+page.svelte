@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import PasswordField from "$lib/components/PasswordField.svelte";
+	import { signInFailureMessage } from "$lib/signin";
 
 	let identifier = $state("");
 	let password = $state("");
@@ -11,6 +12,8 @@
 		event.preventDefault();
 		error = "";
 		submitting = true;
+		// The status of the response that failed, so a server error is not reported as a connection problem.
+		let status: number | undefined;
 		try {
 			const res = await fetch("/api/auth/login", {
 				method: "POST",
@@ -21,15 +24,20 @@
 				error = "Invalid username, email, or password.";
 				return;
 			}
-			if (!res.ok) throw new Error(`Login failed with ${res.status}`);
+			if (!res.ok) {
+				status = res.status;
+				throw new Error(`Login failed with ${res.status}`);
+			}
 
 			const me = await fetch("/api/auth/me");
-			if (!me.ok)
+			if (!me.ok) {
+				status = me.status;
 				throw new Error(`Loading the profile failed with ${me.status}`);
+			}
 			const { mustChangePassword } = await me.json();
 			await goto(mustChangePassword ? "/setup" : "/");
 		} catch {
-			error = "Sign-in failed. Check that the server is running and try again.";
+			error = signInFailureMessage(status);
 		} finally {
 			submitting = false;
 		}
