@@ -11,7 +11,11 @@ export const initials = (name: string) =>
 		.map((word) => word[0].toUpperCase())
 		.join('');
 
-export const scoreLabel = (value: number) => (value >= 80 ? 'Good' : value >= 60 ? 'Fair' : 'Poor');
+// Judged on the rounded score that score() shows, so 79.6 reads "80 · Good", not "80 · Fair".
+export const scoreLabel = (value: number) => {
+	const shown = Math.round(value);
+	return shown >= 80 ? 'Good' : shown >= 60 ? 'Fair' : 'Poor';
+};
 
 export function duration(start: string | null, end: string | null) {
 	if (!start || !end) return PLACEHOLDER;

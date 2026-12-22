@@ -109,6 +109,12 @@ by date.
 
 ### Fixed
 
+- A score's label and colour followed the rounded score that is shown. Before, they used
+  the unrounded score, so 79.6 showed as "80 · Fair" ("Needs attention" on the project
+  list, amber on mobile) and 59.6 as "60 · Poor". This affected the overview, the project
+  list's status and its status filter, the run page heading, and the mobile project and
+  run screens.
+
 - Sign-in on web and mobile said "The server hit an error (HTTP 500). Try again or check
   its logs." when ChaosLab itself answered with a 5xx, for example while its database was
   down. Before, both said the server could not be reached. A 502, 503 or 504 from a

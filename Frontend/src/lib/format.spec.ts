@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { duration, relative, score, trendPaths } from './format';
+import { duration, relative, score, scoreLabel, trendPaths } from './format';
 
 describe('format', () => {
 	it('rounds scores and shows a placeholder for missing ones', () => {
 		expect(score(77.5)).toBe('78');
 		expect(score(null)).toBe('—');
+	});
+
+	it('labels the rounded score that is shown', () => {
+		expect(scoreLabel(80)).toBe('Good');
+		expect(scoreLabel(79.6)).toBe('Good');
+		expect(scoreLabel(79.5)).toBe('Good');
+		expect(scoreLabel(79.4)).toBe('Fair');
+		expect(scoreLabel(59.5)).toBe('Fair');
+		expect(scoreLabel(59.4)).toBe('Poor');
 	});
 
 	it('formats run durations', () => {
