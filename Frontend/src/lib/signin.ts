@@ -1,7 +1,7 @@
-// Statuses a proxy answers with when the backend behind it is down, so they mean the server never answered: 502, 503
-// and 504 from a reverse proxy, and 520 to 530 from Cloudflare (origin down, unreachable or timed out).
+// Statuses that mean the server never answered: 502, 503 and 504 from a reverse proxy and 520 to 530 from Cloudflare
+// when the backend behind it is down, unreachable or timed out, and 511 from a captive Wi-Fi login page.
 function isProxyStatus(status: number) {
-	return (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+	return (status >= 502 && status <= 504) || status === 511 || (status >= 520 && status <= 530);
 }
 
 // Message for a failed sign-in. `status` is the HTTP status of the response that failed, or undefined when no response
