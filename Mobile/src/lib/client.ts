@@ -34,9 +34,10 @@ export async function probeServer(baseUrl: string, fetcher: typeof fetch = fetch
 }
 
 // Whether ChaosLab itself answered with an error. A 502, 503 or 504 from a reverse proxy, or a 520 to 530 from
-// Cloudflare, means the backend behind it is down, so it counts as no answer rather than as a server error.
+// Cloudflare, means the backend behind it is down, and a 511 comes from a captive Wi-Fi login page, so they count as
+// no answer rather than as a server error.
 export function isServerError(status: number) {
-  const fromProxy = (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+  const fromProxy = (status >= 502 && status <= 504) || status === 511 || (status >= 520 && status <= 530);
   return status >= 500 && status < 600 && !fromProxy;
 }
 
