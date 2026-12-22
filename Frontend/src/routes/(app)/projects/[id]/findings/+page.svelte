@@ -59,6 +59,9 @@
 
 	const categoryOptions = $derived([...new Set(findings.map(findingCategory))].sort());
 	const endpointOptions = $derived([...new Set(findings.map((f) => `${f.httpMethod} ${f.path}`))].sort());
+	// A category or endpoint this run doesn't have (after moving to another run) shows them all, as on the run page.
+	const shownCategory = $derived(categoryOptions.includes(category) ? category : '');
+	const shownEndpoint = $derived(endpointOptions.includes(endpoint) ? endpoint : '');
 	const outcomeSummary = $derived(
 		outcomes.length === 0 || outcomes.length === Object.keys(outcomeLabels).length ? 'All outcomes' : outcomes.map((o) => outcomeLabels[o]).join(', ')
 	);
@@ -69,8 +72,8 @@
 			(f) =>
 				(outcomes.length === 0 || outcomes.includes(f.outcome)) &&
 				(!severity || f.severity === severity) &&
-				(!category || findingCategory(f) === category) &&
-				(!endpoint || `${f.httpMethod} ${f.path}` === endpoint) &&
+				(!shownCategory || findingCategory(f) === shownCategory) &&
+				(!shownEndpoint || `${f.httpMethod} ${f.path}` === shownEndpoint) &&
 				(!text || f.path.toLowerCase().includes(text) || f.summary.toLowerCase().includes(text))
 		);
 	});
@@ -178,14 +181,14 @@
 		</label>
 		<label class="min-w-44 flex-1">
 			<span class="sr-only">Filter by category</span>
-			<select bind:value={category} class={selectClass}>
+			<select value={shownCategory} onchange={(e) => (category = e.currentTarget.value)} class={selectClass}>
 				<option value="">All categories</option>
 				{#each categoryOptions as value (value)}<option {value}>{value}</option>{/each}
 			</select>
 		</label>
 		<label class="min-w-44 flex-1">
 			<span class="sr-only">Filter by endpoint</span>
-			<select bind:value={endpoint} class={selectClass}>
+			<select value={shownEndpoint} onchange={(e) => (endpoint = e.currentTarget.value)} class={selectClass}>
 				<option value="">All endpoints</option>
 				{#each endpointOptions as value (value)}<option {value}>{value}</option>{/each}
 			</select>

@@ -123,6 +123,11 @@ by date.
   On mobile, a server error while loading the profile right after sign-in still showed
   "Can't reach ChaosLab".
 
+- The findings page showed every category or endpoint again when the run picked next had
+  none of the one chosen, and its filter read "All categories" or "All endpoints". Before,
+  the hidden choice stayed set, the filter showed blank and the table said no findings
+  matched, with nothing showing which filter hid them. A choice the run does have stays set.
+
 - A disabled, deleted or reset account's bearer access token stopped working on its next
   request, and so did a token whose user changed their password or signed out on mobile.
   Before, it worked until it expired, up to 15 minutes: a deleted account could still

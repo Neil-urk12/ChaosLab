@@ -91,3 +91,27 @@ test('findings table fits without horizontal scrolling across desktop and mobile
 		expect(overflow, `viewport ${width}x${height}`).toEqual({ table: 0, page: 0 });
 	}
 });
+
+test('a category or endpoint filter the next run does not have stops hiding its findings', async ({ page }) => {
+	const r26 = { id: 'r26', number: 26, status: 'Completed', completedAt: '2026-10-04T06:32:00Z' };
+	const r25 = { id: 'r25', number: 25, status: 'Completed', completedAt: '2026-10-03T06:32:00Z' };
+	const older = [finding('f5', 'High', 'Failed', 'GET', '/orders', 'TimeoutDrop', 'Order lookup hangs when the connection drops')];
+	await page.route(/\/api\/projects\/a\/findings/, (route) => {
+		const run = new URL(route.request().url()).searchParams.get('run') === 'r25' ? r25 : r26;
+		return route.fulfill({ json: { runs: [r26, r25], run, findings: run === r25 ? older : findings } });
+	});
+	await page.goto(`${origin}/projects/a/findings`);
+	const rows = page.locator('tbody tr');
+	const category = page.getByRole('combobox', { name: 'Filter by category' });
+	const endpoint = page.getByRole('combobox', { name: 'Filter by endpoint' });
+	await category.selectOption('Idempotency');
+	await endpoint.selectOption('POST /payments');
+	await expect(rows).toHaveCount(1);
+
+	await page.getByRole('combobox', { name: 'Test run' }).selectOption({ label: 'RUN-025' });
+	await expect(page.getByText('From RUN-025')).toBeVisible();
+	await expect(rows).toHaveCount(1);
+	await expect(rows.first()).toContainText('/orders');
+	await expect(category).toHaveValue('');
+	await expect(endpoint).toHaveValue('');
+});
