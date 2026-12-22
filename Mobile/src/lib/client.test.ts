@@ -120,7 +120,8 @@ test('a failed sign-in names a server error, and keeps the connection message fo
 
   assert.equal(await shown(() => new Response(null, { status: 401 })), null);
   assert.equal(await shown(() => new Response(null, { status: 500 })), 'The server hit an error (HTTP 500). Try again or check its logs.');
-  for (const status of [502, 503, 504]) assert.equal(await shown(() => new Response(null, { status })), unreachable, String(status));
+  assert.equal(await shown(() => new Response(null, { status: 531 })), 'The server hit an error (HTTP 531). Try again or check its logs.');
+  for (const status of [502, 503, 504, 520, 521, 522, 524, 530]) assert.equal(await shown(() => new Response(null, { status })), unreachable, String(status));
   assert.equal(
     await shown(() => {
       throw new TypeError('Network request failed');
