@@ -146,6 +146,13 @@ by date.
   the hidden choice stayed set, the filter showed blank and the table said no findings
   matched, with nothing showing which filter hid them. A choice the run does have stays set.
 
+- The change from the previous run matched the two scores shown: each score was rounded
+  first, then subtracted. Before, the change was rounded after subtracting, so 70.4 to
+  70.6 showed 70 and 71 but "Stable +0 pts", and 70.6 to 71.4 showed 71 and 71 but "+1
+  Improving". This affected the project page, the run list, the compare page, the run
+  page's trend, the overview's change against the prior 30 days, and the mobile project
+  and run screens.
+
 - A disabled, deleted or reset account's bearer access token stopped working on its next
   request, and so did a token whose user changed their password or signed out on mobile.
   Before, it worked until it expired, up to 15 minutes: a deleted account could still

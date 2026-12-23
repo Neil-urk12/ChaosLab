@@ -55,6 +55,10 @@ describe('compare', () => {
 	it('rounds the change and needs both scores', () => {
 		expect(scoreChange(70.4, 82.9)).toBe(13);
 		expect(scoreChange(80, 75)).toBe(-5);
+		// Each score is rounded on its own, so the change matches the two scores shown.
+		expect(scoreChange(70.4, 70.6)).toBe(1);
+		expect(scoreChange(70.6, 71.4)).toBe(0);
+		expect(scoreChange(71.4, 70.6)).toBe(0);
 		expect(scoreChange(null, 75)).toBeNull();
 		expect(scoreChange(80, undefined)).toBeNull();
 	});

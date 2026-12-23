@@ -1,15 +1,14 @@
 <script lang="ts">
 	import ScoreRing from '$lib/components/ScoreRing.svelte';
 	import type { ResiliencePattern, TestRunRow } from '$lib/api';
+	import { scoreChange } from '$lib/compare';
 	import { scoringCategoryLabels } from '$lib/findings';
 	import { dateTime, duration, initials, PLACEHOLDER, score } from '$lib/format';
 
 	let { data } = $props();
 	const project = $derived(data.project);
 	const latest = $derived(project.latest);
-	const change = $derived(
-		latest?.previousScore != null ? Math.round(latest.score - latest.previousScore) : null
-	);
+	const change = $derived(scoreChange(latest?.previousScore, latest?.score));
 	const trendLabel = $derived(change == null ? 'First result' : change > 0 ? 'Improving' : change < 0 ? 'Declining' : 'Stable');
 
 	// A category with no scored findings in the latest run stays a placeholder.

@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { FindingOutcome } from '@web/api';
+import { scoreChange } from '@web/compare';
 import { outcomeLabels } from '@web/findings';
 import { PLACEHOLDER, dateTime, duration, score, scoreLabel } from '@web/format';
 import { feedResult, feedResultStyles, runLabel, statusStyles } from '@web/runs';
@@ -20,7 +21,7 @@ export default function Run() {
   const count = (outcome: FindingOutcome) => findings.filter((finding) => finding.outcome === outcome).length;
   // Same as the web app: shown as the backend stored it, never worked out from the findings.
   const coverage = run?.evidenceCoverage == null ? null : Math.round(run.evidenceCoverage);
-  const change = run?.score != null && run.previous ? Math.round(run.score - run.previous.score) : null;
+  const change = scoreChange(run?.previous?.score, run?.score);
   const active = run?.status === 'Queued' || run?.status === 'Running';
   const recommended = findings.filter((finding) => finding.recommendation);
 
