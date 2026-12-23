@@ -74,8 +74,11 @@ export function useLoad<T>(path: string, whenMissing?: T) {
         },
         (e) => {
           const status = e instanceof ApiError ? e.status : 0;
-          if (status === 404 && whenMissing !== undefined) setData(whenMissing);
-          else if (status === 401) return; // Signed out; the layout swaps to the login screen.
+          if (status === 404 && whenMissing !== undefined) {
+            // A 404 with a stand-in is a good answer, so it clears an error left by an earlier failed load.
+            setData(whenMissing);
+            setError(null);
+          } else if (status === 401) return; // Signed out; the layout swaps to the login screen.
           else setError(status === 404 ? 'This no longer exists, or you no longer have access to it.' : 'Could not load. Pull down to try again.');
         },
       ),
