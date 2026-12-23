@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Backend.Domain.Enums;
 using Backend.Features.Findings;
@@ -82,4 +83,15 @@ public sealed class ReportDocumentTests
 
         Assert.Equal(expected, ReportDocument.RejectedNote(run));
     }
+
+    // Each score is shown to one decimal, so the change is worked out from the shown values and always matches them.
+    [Theory]
+    [InlineData("70.44", "70.56", "+0.2")]
+    [InlineData("70.56", "70.44", "-0.2")]
+    [InlineData("70.45", "70.54", "0")]
+    [InlineData("70", "80", "+10")]
+    [InlineData("80", "62.5", "-17.5")]
+    public void Works_out_the_change_since_the_previous_run_from_the_shown_scores(string previous, string current, string expected) =>
+        Assert.Equal(expected, ReportDocument.ScoreChange(
+            decimal.Parse(previous, CultureInfo.InvariantCulture), decimal.Parse(current, CultureInfo.InvariantCulture)));
 }
