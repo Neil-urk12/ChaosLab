@@ -107,6 +107,34 @@ test('a selected run that has finished since it was ticked no longer blocks Comp
 	await expect(page.getByText('A selected run has not finished')).toHaveCount(0);
 });
 
+test('a selected run seen finished does not block Compare again on a page without it', async ({ page }) => {
+	// RUN-030 is on page 1 and running until `finished` is set; RUN-010 is on page 2.
+	let finished = false;
+	await page.route(/\/api\/projects\/a\/runs\?/, (route) => {
+		const pageNo = Number(new URL(route.request().url()).searchParams.get('page') ?? '1');
+		const runs = pageNo === 1 ? [{ ...run('a', 30), status: finished ? 'Completed' : 'Running' }] : [run('a', 10)];
+		return route.fulfill({
+			json: { total: 30, matched: 30, page: pageNo, pageSize: 20, environments: ['Staging'], scoringVersions: ['1'], runs }
+		});
+	});
+	const compare = page.getByRole('link', { name: 'Compare runs' });
+	await page.goto(`${origin}/projects/a/runs`);
+	await page.getByRole('checkbox', { name: 'Select RUN-030' }).check();
+	await page.getByRole('link', { name: 'Next page' }).click();
+	await page.getByRole('checkbox', { name: 'Select RUN-010' }).check();
+	await expect(page.getByText('A selected run has not finished')).toBeVisible();
+
+	finished = true;
+	await page.getByRole('link', { name: 'Previous page' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Select RUN-030' })).toBeChecked();
+	await expect(compare).toBeVisible();
+
+	await page.getByRole('link', { name: 'Next page' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Select RUN-010' })).toBeChecked();
+	await expect(compare).toBeVisible();
+	await expect(page.getByText('A selected run has not finished')).toHaveCount(0);
+});
+
 test('Back within a project refills the search box from the URL', async ({ page }) => {
 	await page.goto(`${origin}/projects/a/runs`);
 	await search(page).fill('foo');

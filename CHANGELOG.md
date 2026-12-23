@@ -135,7 +135,7 @@ by date.
   finished and the list reloaded, for example after a search, filter or page change.
   Before, "A selected run has not finished" stayed and Compare stayed disabled until the
   run was unticked and ticked again. A selected run that is not on the page shown keeps
-  the status it had when it was ticked until it is shown again.
+  the status it was last shown with until it is shown again.
 
 - The findings page showed every category or endpoint again when the run picked next had
   none of the one chosen, and its filter read "All categories" or "All endpoints". Before,
