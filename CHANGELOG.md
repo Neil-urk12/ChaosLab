@@ -111,9 +111,9 @@ by date.
 
 - Signing out on the web said "Could not sign out. Check your connection and try again."
   and stayed on the page when the request did not reach the server, or when the server
-  answered with an error other than 401. Before, the button did nothing when the request
-  failed to send, and an error answer went to the sign-in page while the session could
-  still be valid.
+  answered with an error other than 401. The message goes once you move to another page.
+  Before, the button did nothing when the request failed to send, and an error answer went
+  to the sign-in page while the session could still be valid.
 
 - A score's label and colour followed the rounded score that is shown. Before, they used
   the unrounded score, so 79.6 showed as "80 · Fair" ("Needs attention" on the project

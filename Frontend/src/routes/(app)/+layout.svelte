@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
 
@@ -68,6 +68,8 @@
   // Only leave once the server has cleared the session: /login has no guard, so going there while the cookie is
   // still valid would look signed out without being so. A 401 means the session had already ended.
   let logoutError = $state<string | null>(null);
+  // The message is about the sign-out just tried, so it goes once the user moves to another page.
+  afterNavigate(() => (logoutError = null));
   async function logout() {
     logoutError = null;
     const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
