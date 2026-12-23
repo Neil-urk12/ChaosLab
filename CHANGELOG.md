@@ -110,8 +110,10 @@ by date.
 ### Fixed
 
 - Signing out on the web said "Could not sign out. Check your connection and try again."
-  and stayed on the page when the request did not reach the server, or when the server
-  answered with an error other than 401. The message goes once you move to another page.
+  and stayed on the page when the request did not reach the server, or when the answer was
+  an error other than 401. When ChaosLab itself answered with a 5xx, it said "Could not
+  sign out. The server hit an error (HTTP 500). Try again or check its logs." instead. The
+  message goes once you move to another page.
   Before, the button did nothing when the request failed to send, and an error answer went
   to the sign-in page while the session could still be valid.
 
