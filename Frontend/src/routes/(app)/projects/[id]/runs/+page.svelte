@@ -53,16 +53,17 @@
 	});
 	afterNavigate(({ type }) => {
 		if (type !== 'goto') queryText = page.url.searchParams.get('query') ?? '';
+		// Keep the latest row of each selected run the list shows, so one that has finished since it was ticked no
+		// longer blocks Compare, also after the list moves on to a page without it.
+		selected = selected.map((s) => runs.find((r) => r.id === s.id) ?? s);
 	});
 
-	// Selection survives paging and filtering, so it keeps whole rows rather than ids. A selected run that the list
-	// shows now is read from the list, so one that has finished since it was ticked no longer blocks Compare.
+	// Selection survives paging and filtering, so it keeps whole rows rather than ids.
 	let selected = $state<RunHistoryRow[]>([]);
 	const isSelected = (run: RunHistoryRow) => selected.some((s) => s.id === run.id);
 	const allVisibleSelected = $derived(runs.length > 0 && runs.every(isSelected));
 	const someVisibleSelected = $derived(runs.some(isSelected));
-	const current = $derived(selected.map((s) => runs.find((r) => r.id === s.id) ?? s));
-	const problem = $derived(compareProblem(current));
+	const problem = $derived(compareProblem(selected));
 
 	function toggle(run: RunHistoryRow, on: boolean) {
 		selected = on ? [...selected, run] : selected.filter((s) => s.id !== run.id);
