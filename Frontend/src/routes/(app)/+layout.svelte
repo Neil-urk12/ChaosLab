@@ -2,6 +2,7 @@
   import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import { isServerError } from "$lib/signin";
 
   let { data, children } = $props();
 
@@ -74,7 +75,10 @@
     logoutError = null;
     const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     if (res && (res.ok || res.status === 401)) return goto("/login");
-    logoutError = "Could not sign out. Check your connection and try again.";
+    logoutError =
+      res && isServerError(res.status)
+        ? `Could not sign out. The server hit an error (HTTP ${res.status}). Try again or check its logs.`
+        : "Could not sign out. Check your connection and try again.";
   }
 </script>
 
