@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { FeedRow, FindingOutcome, ReportRow, RunDetail, Severity } from '$lib/api';
+	import { scoreChange } from '$lib/compare';
 	import { confirmAction } from '$lib/components/ConfirmDialog.svelte';
 	import RequestTimeline from '$lib/components/RequestTimeline.svelte';
 	import ScoreRing from '$lib/components/ScoreRing.svelte';
@@ -44,7 +45,7 @@
 		: 'No scored findings in this run.'
 	);
 
-	const change = $derived(run.score != null && run.previous ? Math.round(run.score - run.previous.score) : null);
+	const change = $derived(scoreChange(run.previous?.score, run.score));
 	const trend = $derived(
 		run.score == null ? 'Not scored' : change == null ? scoreLabel(run.score) : change > 0 ? 'Improving' : change < 0 ? 'Declining' : 'Steady'
 	);

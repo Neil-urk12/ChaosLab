@@ -56,6 +56,7 @@ export function pairScores<T>(before: T[], after: T[], keyOf: (row: T) => string
 	return [...new Set([...now.keys(), ...old.keys()])].map((key) => ({ key, before: old.get(key) ?? null, after: now.get(key) ?? null }));
 }
 
-// Change between two stored scores, rounded as the results page shows it; null when either is missing.
+// Change between two stored scores as the shown scores differ: each is rounded first, as the results page shows it,
+// so 70.4 to 70.6 reads 70 to 71 and +1. Null when either is missing.
 export const scoreChange = (before: number | null | undefined, after: number | null | undefined) =>
-	before == null || after == null ? null : Math.round(after - before);
+	before == null || after == null ? null : Math.round(after) - Math.round(before);

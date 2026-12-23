@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ScoreRing from '$lib/components/ScoreRing.svelte';
 	import type { TestRunStatus } from '$lib/api';
+	import { scoreChange as changeBetween } from '$lib/compare';
 	import { duration, relative, score, scoreLabel, trendPaths } from '$lib/format';
 
 	let { data } = $props();
@@ -16,11 +17,7 @@
 			? Math.round(((overview.runsLast7Days - overview.runsPrevious7Days) / overview.runsPrevious7Days) * 1000) / 10
 			: null
 	);
-	const scoreChange = $derived(
-		overview.averageScore != null && overview.previousAverageScore != null
-			? Math.round(overview.averageScore - overview.previousAverageScore)
-			: null
-	);
+	const scoreChange = $derived(changeBetween(overview.previousAverageScore, overview.averageScore));
 	const label = $derived(overview.averageScore == null ? null : scoreLabel(overview.averageScore));
 	const summaries = {
 		Good: 'Your services recover well from common failures.',

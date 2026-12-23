@@ -2,6 +2,7 @@
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { RunHistoryRow } from '$lib/api';
+	import { scoreChange } from '$lib/compare';
 	import { dateTime, duration, PLACEHOLDER, score } from '$lib/format';
 	import { canStartRuns, compareProblem, DAY_RANGES, DEFAULT_DAYS, pageWindow, runLabel, statusStyles } from '$lib/runs';
 
@@ -179,7 +180,7 @@
 						{@const subtitle = note(run)}
 						{@const when = dateTime(run.startedAt ?? run.createdAt)}
 						{@const dur = duration(run.startedAt, run.completedAt ?? (run.status === 'Running' ? new Date().toISOString() : null))}
-						{@const change = run.score != null && run.previousScore != null ? Math.round(run.score - run.previousScore) : null}
+						{@const change = scoreChange(run.previousScore, run.score)}
 						<tr class={checked ? 'bg-panel' : 'hover:bg-panel'}>
 							<td class="py-3.5 pr-1.5 pl-3 align-top @[38rem]:pl-4 @[56rem]:align-middle @[56rem]:pl-3.5 @[75rem]:py-4 @[75rem]:pr-2 @[75rem]:pl-5">
 								<input type="checkbox" aria-label="Select {runLabel(run)}" {checked} onchange={(e) => toggle(run, e.currentTarget.checked)} class={checkboxClass} />

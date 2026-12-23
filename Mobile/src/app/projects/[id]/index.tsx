@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { ProjectDetail } from '@web/api';
+import { scoreChange } from '@web/compare';
 import { scoringCategoryLabels } from '@web/findings';
 import { PLACEHOLDER, dateTime, relative, score, scoreLabel } from '@web/format';
 import { statusStyles } from '@web/runs';
@@ -16,7 +17,7 @@ export default function Project() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: project, error, refreshing, refresh } = useLoad<ProjectDetail>(`/api/projects/${id}`);
   const latest = project?.latest;
-  const change = latest?.previousScore == null ? null : Math.round(latest.score - latest.previousScore);
+  const change = scoreChange(latest?.previousScore, latest?.score);
 
   return (
     <Page loading={!project} error={error} refreshing={refreshing} onRefresh={refresh}>
