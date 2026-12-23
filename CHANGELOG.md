@@ -173,6 +173,10 @@ by date.
   import error. Before, a few hundred bytes of nested aliases could use gigabytes of
   memory while parsing.
 
+- A PDF report's change since the previous run matched the two scores it shows: each score
+  was rounded to one decimal first, then subtracted. Before, the change was worked out from
+  the stored scores, so 70.44 to 70.56 showed 70.4 and 70.6 but "+0.1".
+
 - A disabled account lost access to its projects at once. Before, its bearer token (up
   to 15 minutes) or its cookie (up to a minute) could still open them and read the
   simulator token that disabling had just replaced.

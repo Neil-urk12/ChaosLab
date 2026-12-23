@@ -128,8 +128,7 @@ public static class ReportDocument
             if (run.Previous is { } previous && run.Score is { } current)
                 row.AutoItem().Column(change =>
                 {
-                    var delta = current - previous.Score;
-                    change.Item().Text($"{(delta > 0 ? "+" : "")}{Number(delta)}").FontSize(28).Bold();
+                    change.Item().Text(ScoreChange(previous.Score, current)).FontSize(28).Bold();
                     change.Item().Text($"Since {RunLabel(previous.Number)} ({Number(previous.Score)})").FontColor(Muted);
                 });
         });
@@ -394,6 +393,14 @@ public static class ReportDocument
     };
 
     private static string Number(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    // The change between the two scores as shown: each is rounded to one decimal first, the way Number shows it,
+    // so 70.44 to 70.56 reads 70.4 to 70.6 and +0.2.
+    public static string ScoreChange(decimal previous, decimal current)
+    {
+        var delta = Math.Round(current, 1, MidpointRounding.AwayFromZero) - Math.Round(previous, 1, MidpointRounding.AwayFromZero);
+        return $"{(delta > 0 ? "+" : "")}{Number(delta)}";
+    }
 
     private static string Date(DateTimeOffset value) =>
         value.UtcDateTime.ToString("d MMM yyyy, HH:mm 'UTC'", CultureInfo.InvariantCulture);
