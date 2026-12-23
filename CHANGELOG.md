@@ -151,7 +151,8 @@ by date.
   70.6 showed 70 and 71 but "Stable +0 pts", and 70.6 to 71.4 showed 71 and 71 but "+1
   Improving". This affected the project page, the run list, the compare page, the run
   page's trend, the overview's change against the prior 30 days, and the mobile project
-  and run screens.
+  and run screens. The run page now says "Stable" for no change, as the project page does,
+  instead of "Steady".
 
 - A disabled, deleted or reset account's bearer access token stopped working on its next
   request, and so did a token whose user changed their password or signed out on mobile.
