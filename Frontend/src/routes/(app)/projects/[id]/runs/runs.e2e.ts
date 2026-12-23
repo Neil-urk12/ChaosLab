@@ -86,6 +86,27 @@ test('selection and search text do not carry over to another project', async ({ 
 	await expect(search(page)).toHaveValue('RUN-030');
 });
 
+test('a selected run that has finished since it was ticked no longer blocks Compare', async ({ page }) => {
+	// RUN-030 is running on the first load and completed once the list reloads for a search.
+	await page.route(/\/api\/projects\/a\/runs\?/, (route) => {
+		const searched = new URL(route.request().url()).searchParams.has('query');
+		const runs = [{ ...run('a', 30), status: searched ? 'Completed' : 'Running' }, run('a', 29)];
+		return route.fulfill({
+			json: { total: 2, matched: 2, page: 1, pageSize: 20, environments: ['Staging'], scoringVersions: ['1'], runs }
+		});
+	});
+	await page.goto(`${origin}/projects/a/runs`);
+	await page.getByRole('checkbox', { name: 'Select RUN-030' }).check();
+	await page.getByRole('checkbox', { name: 'Select RUN-029' }).check();
+	await expect(page.getByText('A selected run has not finished')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Compare runs' })).toBeDisabled();
+
+	await search(page).fill('RUN');
+	await expect(page).toHaveURL(/query=RUN/);
+	await expect(page.getByRole('link', { name: 'Compare runs' })).toBeVisible();
+	await expect(page.getByText('A selected run has not finished')).toHaveCount(0);
+});
+
 test('Back within a project refills the search box from the URL', async ({ page }) => {
 	await page.goto(`${origin}/projects/a/runs`);
 	await search(page).fill('foo');

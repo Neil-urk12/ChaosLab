@@ -55,12 +55,14 @@
 		if (type !== 'goto') queryText = page.url.searchParams.get('query') ?? '';
 	});
 
-	// Selection survives paging and filtering, so it keeps whole rows rather than ids.
+	// Selection survives paging and filtering, so it keeps whole rows rather than ids. A selected run that the list
+	// shows now is read from the list, so one that has finished since it was ticked no longer blocks Compare.
 	let selected = $state<RunHistoryRow[]>([]);
 	const isSelected = (run: RunHistoryRow) => selected.some((s) => s.id === run.id);
 	const allVisibleSelected = $derived(runs.length > 0 && runs.every(isSelected));
 	const someVisibleSelected = $derived(runs.some(isSelected));
-	const problem = $derived(compareProblem(selected));
+	const current = $derived(selected.map((s) => runs.find((r) => r.id === s.id) ?? s));
+	const problem = $derived(compareProblem(current));
 
 	function toggle(run: RunHistoryRow, on: boolean) {
 		selected = on ? [...selected, run] : selected.filter((s) => s.id !== run.id);
