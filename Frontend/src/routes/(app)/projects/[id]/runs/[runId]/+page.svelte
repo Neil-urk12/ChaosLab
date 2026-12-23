@@ -47,7 +47,7 @@
 
 	const change = $derived(scoreChange(run.previous?.score, run.score));
 	const trend = $derived(
-		run.score == null ? 'Not scored' : change == null ? scoreLabel(run.score) : change > 0 ? 'Improving' : change < 0 ? 'Declining' : 'Steady'
+		run.score == null ? 'Not scored' : change == null ? scoreLabel(run.score) : change > 0 ? 'Improving' : change < 0 ? 'Declining' : 'Stable'
 	);
 
 	const failedScenarios = $derived(run.problems.reduce((n, p) => (p.status === 'Failed' ? n + p.count : n), 0));
