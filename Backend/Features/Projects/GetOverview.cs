@@ -57,6 +57,9 @@ public static class GetOverview
             .OrderBy(run => run.CompletedAt)
             .Select(run => new ScorePoint(run.CompletedAt!.Value, run.ResilienceScore!.Value))
             .ToListAsync(cancellationToken);
+        var previousAverage = await scoredRuns
+            .Where(run => run.CompletedAt >= now.AddDays(-60) && run.CompletedAt < now.AddDays(-30))
+            .AverageAsync(run => run.ResilienceScore, cancellationToken);
 
         return new Response(
             projectIds.Count,
@@ -66,8 +69,7 @@ public static class GetOverview
             await runs.CountAsync(run => run.CreatedAt >= now.AddDays(-14) && run.CreatedAt < now.AddDays(-7),
                 cancellationToken),
             trend.Count == 0 ? null : Math.Round(trend.Average(point => point.Score), 2),
-            await scoredRuns.Where(run => run.CompletedAt >= now.AddDays(-60) && run.CompletedAt < now.AddDays(-30))
-                .AverageAsync(run => run.ResilienceScore, cancellationToken),
+            previousAverage is { } average ? Math.Round(average, 2) : null,
             trend.Count,
             await findings.CountAsync(cancellationToken),
             trend,

@@ -80,6 +80,30 @@ public sealed class ProjectDashboardTests(PostgreSqlFixture postgres)
         Assert.Equal((78m, 2, "https://api.example.test"), (project.LatestScore, project.FailedFindings, project.BaseUrl));
     }
 
+    // The overview page rounds both averages to whole points and subtracts them, so both must arrive equally rounded:
+    // 70.4967 would show as 70, but as 71 once rounded to 70.50.
+    [Fact]
+    public async Task Overview_rounds_the_previous_average_like_the_current_one()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var seeded = await SeedAsync(factory, client);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var latest = await db.TestRuns.SingleAsync(run => run.Id == seeded.LatestRunId);
+            db.AddRange(new[] { 70.49m, 70.50m, 70.50m }.Select(score => Run(latest.ProjectId, latest.ApiSpecId,
+                latest.EnvironmentId, latest.RequestedById, DateTimeOffset.UtcNow.AddDays(-45), score)));
+            await db.SaveChangesAsync();
+        }
+
+        var overview = await client.GetFromJsonAsync<GetOverview.Response>("/api/projects/overview", Json);
+
+        Assert.Equal(74m, overview!.AverageScore);
+        Assert.Equal(70.50m, overview.PreviousAverageScore);
+    }
+
     [Fact]
     public async Task List_reports_inventory_columns_for_member_projects()
     {
