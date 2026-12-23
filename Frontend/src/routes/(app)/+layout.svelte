@@ -65,9 +65,14 @@
     } catch {}
   }
 
+  // Only leave once the server has cleared the session: /login has no guard, so going there while the cookie is
+  // still valid would look signed out without being so. A 401 means the session had already ended.
+  let logoutError = $state<string | null>(null);
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    await goto("/login");
+    logoutError = null;
+    const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    if (res && (res.ok || res.status === 401)) return goto("/login");
+    logoutError = "Could not sign out. Check your connection and try again.";
   }
 </script>
 
@@ -218,6 +223,15 @@
         </div>
       </div>
     </header>
+
+    {#if logoutError}
+      <p
+        role="alert"
+        class="mx-auto mt-4 w-full max-w-[110rem] px-4 text-[13px] text-rose-300 sm:px-6 lg:px-8"
+      >
+        {logoutError}
+      </p>
+    {/if}
 
     <main class="mx-auto w-full max-w-[110rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
       {@render children()}
