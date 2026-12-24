@@ -121,7 +121,9 @@ by date.
   the unrounded score, so 79.6 showed as "80 · Fair" ("Needs attention" on the project
   list, amber on mobile) and 59.6 as "60 · Poor". This affected the overview, the project
   list's status and its status filter, the run page heading, and the mobile project and
-  run screens.
+  run screens. The category scores on the project page and the category and endpoint bars
+  on the run page did the same: a category at 69.6 showed as "70" in the amber meant for
+  scores below 70.
 
 - On mobile, the run and scenario screens of a run with no findings yet cleared "Could not
   load. Pull down to try again." once a pull to refresh loaded. Before, the error stayed

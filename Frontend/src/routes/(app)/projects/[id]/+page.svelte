@@ -11,6 +11,9 @@
 	const change = $derived(scoreChange(latest?.previousScore, latest?.score));
 	const trendLabel = $derived(change == null ? 'First result' : change > 0 ? 'Improving' : change < 0 ? 'Declining' : 'Stable');
 
+	// Judged on the rounded score that score() shows, so 69.6 reads 70 and is not marked low.
+	const isLow = (value: number | null) => value != null && Math.round(value) < 70;
+
 	// A category with no scored findings in the latest run stays a placeholder.
 	const breakdown = $derived(
 		Object.entries(scoringCategoryLabels).map(([key, label]) => ({
@@ -138,10 +141,10 @@
 						<div>
 							<div class="flex justify-between text-[13px]">
 								<dt class="text-slate-300">{item.label}</dt>
-								<dd class="font-semibold {item.value != null && item.value < 70 ? 'text-amber-300' : ''}">{score(item.value)}</dd>
+								<dd class="font-semibold {isLow(item.value) ? 'text-amber-300' : ''}">{score(item.value)}</dd>
 							</div>
 							<span class="mt-2 block h-1 rounded-full bg-line">
-								<span class="block h-full rounded-full {item.value != null && item.value < 70 ? 'bg-amber-400' : 'bg-accent'}" style:width="{item.value ?? 0}%"></span>
+								<span class="block h-full rounded-full {isLow(item.value) ? 'bg-amber-400' : 'bg-accent'}" style:width="{item.value ?? 0}%"></span>
 							</span>
 						</div>
 					{/each}

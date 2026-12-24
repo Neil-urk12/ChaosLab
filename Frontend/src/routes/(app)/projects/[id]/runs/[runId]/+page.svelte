@@ -99,7 +99,11 @@
 	};
 	const methodTone = (method: string) =>
 		method === 'GET' ? 'text-sky-400' : method === 'POST' ? 'text-emerald-400' : method === 'DELETE' ? 'text-rose-400' : 'text-amber-400';
-	const scoreBar = (value: number) => (value >= 75 ? 'bg-emerald-400' : value >= 50 ? 'bg-amber-400' : 'bg-rose-400');
+	// Judged on the rounded score that score() shows, so 74.6 reads 75 and gets the colour of 75.
+	const scoreBar = (value: number) => {
+		const shown = Math.round(value);
+		return shown >= 75 ? 'bg-emerald-400' : shown >= 50 ? 'bg-amber-400' : 'bg-rose-400';
+	};
 
 	// Live view while the run is Queued or Running.
 	const live = $derived(run.live);

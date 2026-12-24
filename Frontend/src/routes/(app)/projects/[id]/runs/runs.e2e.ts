@@ -236,6 +236,24 @@ test('a run opens its results with the stored scores', async ({ page }) => {
 	await expect(page.getByText('No requests were recorded for this scenario.')).toBeVisible();
 });
 
+test('score bars are coloured by the rounded score that is shown', async ({ page }) => {
+	const scores = [74.6, 74.4, 49.6, 49.4];
+	await page.route(/\/api\/projects\/a\/runs\/a-30$/, (route) => route.fulfill({
+		json: {
+			...run('a', 30), skippedScenarios: 0, previous: null, categories: [{ category: 'Idempotency', weight: 10, score: 74.6, findings: 2, inconclusive: 0 }],
+			endpoints: scores.map((score) => ({ httpMethod: 'GET', path: `/at-${score}`, score })), timelines: [], problems: []
+		}
+	}));
+	await page.route(/\/api\/projects\/a\/findings\?run=a-30$/, (route) => route.fulfill({ json: { runs: [], run: null, findings: [] } }));
+
+	await page.goto(`${origin}/projects/a/runs/a-30`);
+	await expect(page.getByRole('row', { name: /Idempotency 10% 75/ }).locator('.bg-emerald-400')).toHaveCount(1);
+	for (const [score, shown, colour] of [[74.6, 75, 'emerald'], [74.4, 74, 'amber'], [49.6, 50, 'amber'], [49.4, 49, 'rose']] as const) {
+		const row = page.getByRole('button', { name: new RegExp(`/at-${score} ${shown}$`) });
+		await expect(row.locator(`.bg-${colour}-400`)).toHaveCount(1);
+	}
+});
+
 test('a run whose scenarios failed before sending a request lists why', async ({ page }) => {
 	const reason = 'The required header parameter "Idempotency-Key" has no example, default or enum value in the spec.';
 	await page.route(/\/api\/projects\/a\/runs\/a-30$/, (route) => route.fulfill({

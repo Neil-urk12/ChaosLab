@@ -44,3 +44,23 @@ test('non-owners see View team and View full report stays hidden before any scor
 	await expect(page.getByRole('link', { name: 'View all', exact: true })).toHaveAttribute('href', '/projects/a/findings');
 	await expect(page.getByText('View full report')).toHaveCount(0);
 });
+
+test('a category score is coloured by the rounded score that is shown', async ({ page }) => {
+	await mockOverview(page, 'Owner', 'run-9');
+	await page.route(/\/api\/projects\/a$/, async (route) => route.fulfill({
+		json: {
+			id: 'a', name: 'Payment Gateway', description: null, defaultEnvironment: null, endpointCount: 4, scenarioCount: 12,
+			completedRunCount: 1, failedFindingCount: 0,
+			latest: {
+				runId: 'run-9', completedAt: '2026-12-01T10:00:00Z', score: 85, previousScore: null,
+				breakdown: [{ category: 'Retry', score: 69.6 }, { category: 'Timeout', score: 69.4 }]
+			},
+			spec: null, members: [{ userId: 'maya', displayName: 'Maya Chen', role: 'Owner' }], findings: [], recentRuns: []
+		}
+	}));
+	await page.goto(`${origin}/projects/a`);
+
+	const breakdown = page.getByRole('definition');
+	await expect(breakdown.filter({ hasText: /^70$/ })).not.toHaveClass(/text-amber-300/);
+	await expect(breakdown.filter({ hasText: /^69$/ })).toHaveClass(/text-amber-300/);
+});
