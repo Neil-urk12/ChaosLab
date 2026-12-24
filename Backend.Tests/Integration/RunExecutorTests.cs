@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Backend.Domain.Enums;
+using Backend.Features.ApiSpecs;
 using Backend.Features.Environments;
 using Backend.Features.Projects;
 using Backend.Features.Scenarios;
@@ -744,6 +745,81 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         var keys = received.Where(r => r.Method == "POST").Select(r => r.IdempotencyKey).ToList();
         Assert.Equal(2, keys.Count);
         Assert.All(keys, key => Assert.True(Guid.TryParse(key, out _)));
+    }
+
+    [Fact]
+    public async Task Form_bodies_are_encoded_and_the_run_is_scored()
+    {
+        const string spec = """
+            openapi: 3.0.3
+            info: {title: Forms, version: "1.0"}
+            security: [{bearerAuth: []}]
+            components: {securitySchemes: {bearerAuth: {type: http, scheme: bearer}}}
+            paths:
+              /login:
+                post:
+                  requestBody: {required: true, content: {application/x-www-form-urlencoded: {schema: {type: object, required: [username]}}}}
+                  responses: {"200": {description: ok}}
+              /profile:
+                post:
+                  requestBody:
+                    required: true
+                    content:
+                      multipart/form-data:
+                        schema: {type: object, properties: {photo: {type: string, format: binary}}}
+                        example: {name: "Zoë", tags: [a, b], address: {city: Cebu}, nickname: null}
+                  responses: {"200": {description: ok}}
+            """;
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        // A global Content-Type must not relabel the form.
+        (await client.PostAsJsonAsync($"/api/projects/{projectId}/environment/headers",
+            new { name = "Content-Type", value = "application/json" })).EnsureSuccessStatusCode();
+        var login = scenarios.Single(s => s.Path == "/login" && s.Type == ScenarioType.TimeoutDrop);
+        var profile = scenarios.Single(s => s.Path == "/profile" && s.Type == ScenarioType.DuplicateRequest);
+        (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{login.EndpointId}/test-values",
+            new { body = new { username = "ana & co", password = "p=1+2", scope = new[] { "read", "write" }, age = 30, admin = false } }))
+            .EnsureSuccessStatusCode();
+        // A read-back template reads the fields, not the encoded body.
+        (await client.PatchAsJsonAsync($"/api/projects/{projectId}/scenarios/{profile.Id}", new
+        {
+            invariants = new object[]
+            {
+                new { type = "MaxRecordsAfterDuplicates", @params = new { max = 2 }, readBack = new { method = "GET", path = "/list?city={{request.body.address.city}}" } }
+            }
+        })).EnsureSuccessStatusCode();
+        var runId = await CreateRunAsync(client, projectId, [login.Id, profile.Id]);
+
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        Assert.True(await executor.TickAsync(CancellationToken.None));
+
+        // PostgreSQL's jsonb orders the saved fields by the length of their names.
+        var logins = received.Where(r => r.Path == "/v1/login" && r.Body.Length > 0).ToList();
+        Assert.NotEmpty(logins);
+        Assert.All(logins, r => Assert.Equal((FormBody.UrlEncoded, "age=30&admin=false&scope=read&scope=write&password=p%3D1%2B2&username=ana+%26+co"),
+            (r.ContentType, r.Body)));
+        var profiles = received.Where(r => r.Path == "/v1/profile").ToList();
+        Assert.Equal(2, profiles.Count);
+        Assert.All(profiles, r =>
+        {
+            Assert.StartsWith("multipart/form-data; boundary=", r.ContentType);
+            var boundary = r.ContentType!.Split("boundary=")[1];
+            string Part(string name, string value, string type = "") =>
+                $"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n{type}\r\n{value}\r\n";
+            Assert.Equal(Part("name", "Zoë") + Part("tags", "a") + Part("tags", "b")
+                + Part("address", "{\"city\":\"Cebu\"}", "Content-Type: application/json\r\n") + $"--{boundary}--\r\n",
+                r.Body.Replace("{\"city\": \"Cebu\"}", "{\"city\":\"Cebu\"}"));
+        });
+        Assert.Equal("?city=Cebu", Assert.Single(received, r => r.Path == "/v1/list").Query);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var run = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().TestRuns.AsNoTracking().SingleAsync(r => r.Id == runId);
+        Assert.Equal(TestRunStatus.Completed, run.Status);
+        Assert.NotNull(run.ResilienceScore);
     }
 
     [Fact]

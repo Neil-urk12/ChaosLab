@@ -123,3 +123,36 @@ test('a row from a replaced spec asks for a reload', async ({ page }) => {
 	await expect(page.getByRole('alert')).toHaveText("This endpoint isn't in the current specification. Reload to see it.");
 	await expect(page.getByLabel('Testing for POST /payments')).toHaveValue('Included');
 });
+
+test('a form body is entered as fields, and an unsendable body is marked', async ({ page }) => {
+	await mockSpec(page);
+	await page.route(/\/api\/projects\/a\/spec$/, (route) => route.fulfill({
+		json: {
+			id: 's', title: 'Payments', openApiVersion: '3.0.3', filename: 'payments.yaml', sourceType: 'FileUpload', sourceUrl: null,
+			importedAt: '2026-11-30T08:00:00Z', importedBy: 'Maya Chen', securitySchemes: [], changes: null, schemas: null,
+			endpoints: [
+				{
+					...endpoint('login', 'POST', '/login'), missing: ['request body'],
+					body: {
+						contentType: 'application/x-www-form-urlencoded', required: true, hasExample: false,
+						schema: { type: 'object', required: ['username'], properties: { username: { type: 'string' } } }
+					}
+				},
+				{ ...endpoint('upload', 'POST', '/upload'), missing: ['request body (unsupported type)'] }
+			]
+		}
+	}));
+	const saved: unknown[] = [];
+	await page.route(/\/spec\/endpoints\/login\/test-values$/, (route) => {
+		saved.push(route.request().postDataJSON());
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto(`${origin}/projects/a/spec`);
+	await expect(page.getByRole('row', { name: /\/upload/ })).toContainText("Can't run: ChaosLab sends JSON and form bodies");
+
+	await page.getByRole('row', { name: /\/login/ }).getByRole('button', { name: 'Add' }).click();
+	await expect(page.getByText('ChaosLab sends them as a form')).toBeVisible();
+	await page.getByRole('button', { name: 'Draft from schema' }).click();
+	await page.getByRole('button', { name: 'Save test values' }).click();
+	await expect.poll(() => saved).toEqual([{ parameters: {}, body: { username: 'string' } }]);
+});

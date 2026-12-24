@@ -195,7 +195,7 @@ Built as the project's Team tab. Only Owners add, remove, or change the role of 
 3. The backend receives the input and detects JSON or YAML.
 4. Parse, verify the version is supported (OpenAPI 3.x; Swagger-compatible where convertible), and validate the structure.
 5. On failure, return validation errors and let the user correct and re-import.
-6. On success, extract metadata, servers, paths, methods, parameters, request and response schemas, status codes, and security schemes. Warn (without blocking the import) about each included endpoint whose required parameter or request body has no example and no saved test value, since its scenarios can't run until one is entered (2.11).
+6. On success, extract metadata, servers, paths, methods, parameters, request and response schemas, status codes, and security schemes. Also warn when a required body is a file or another format ChaosLab can't send. Warn (without blocking the import) about each included endpoint whose required parameter or request body has no example and no saved test value, since its scenarios can't run until one is entered (2.11).
 7. Save the specification and its parsed endpoint information.
 8. Display the discovered endpoints for review, then continue to authentication configuration.
 
@@ -206,7 +206,7 @@ Built as the project's Team tab. Only Owners add, remove, or change the role of 
 3. Create or update endpoint records linked to the project and spec.
 4. Display discovered endpoints.
 5. Let the user include or exclude endpoints from testing, and flag operations that must never be tested, one at a time or for every endpoint the search and the testing and HTTP method filters match (all or nothing).
-6. Show which included endpoints can't run yet, and let owners and editors save **test values** for them: required path, query and header parameters, and a JSON request body (PROJECT.md 26). Viewers see them read-only. **Draft from schema** fills the body editor from the body's schema for the user to review; nothing is sent until it is saved. Runs send a saved value first, then the spec's example, default or enum value. A required `Idempotency-Key` header, or one whose name ends in it such as `X-Idempotency-Key`, needs no value, because the runner sends its own key. Test values aren't credentials and are stored in plain text; authentication belongs in the environment's credentials (2.12).
+6. Show which included endpoints can't run yet, and let owners and editors save **test values** for them: required path, query and header parameters, and a JSON or form request body (PROJECT.md 26). A form's fields are written as a JSON object and sent as a form; files and other formats can't be sent. Viewers see them read-only. **Draft from schema** fills the body editor from the body's schema for the user to review; nothing is sent until it is saved. Runs send a saved value first, then the spec's example, default or enum value. A required `Idempotency-Key` header, or one whose name ends in it such as `X-Idempotency-Key`, needs no value, because the runner sends its own key. Test values aren't credentials and are stored in plain text; authentication belongs in the environment's credentials (2.12).
 
 ### 2.12 Target API authentication configuration [Done]
 

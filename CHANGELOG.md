@@ -24,6 +24,13 @@ by date.
   the preflight only said a credential was not configured, and the run ended Partially
   completed with no score.
 
+- Endpoints that took a form body could be tested. Test values for an
+  `application/x-www-form-urlencoded` or `multipart/form-data` body were written as a JSON
+  object of its fields, or came from the spec's example, and were sent as a form. An array
+  repeated its field, and an object was sent as JSON. A global `Content-Type` header did
+  not apply to a form. Before, every scenario on an endpoint that required a form failed,
+  which left the run unscored. Files and other formats still could not be sent.
+
 - The New Run page warned that a run would not be scored when a selected endpoint's request
   could not be built, because a required value was missing or its body could not be sent. It
   named each endpoint, how many of its selected scenarios would fail, and why. Before, only

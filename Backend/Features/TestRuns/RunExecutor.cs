@@ -55,10 +55,11 @@ public sealed class RunExecutor(
 
     // The endpoint's request, ready to be sent any number of times. Authenticate applies the stored credentials, or with
     // an Authentication Expiry `sent` value ("missing", "invalid", "expired", "forbidden") what that sends in their place.
+    // JsonBody is Body before a form was encoded, for the read-back templates.
     // EnvironmentHeaders is the part of Headers that is not the endpoint's own. HasExpired and HasForbidden: at least one
     // of the credentials has that extra stored.
     private sealed record Prepared(
-        HttpMethod Method, Uri Url, byte[]? Body, string? ContentType, List<KeyValuePair<string, string>> Headers,
+        HttpMethod Method, Uri Url, byte[]? Body, byte[]? JsonBody, string? ContentType, List<KeyValuePair<string, string>> Headers,
         List<KeyValuePair<string, string>> EnvironmentHeaders, List<string> Secrets, Action<HttpRequestMessage, string?> Authenticate,
         bool HasCredential, bool HasExpired, bool HasForbidden)
     {
@@ -654,7 +655,7 @@ public sealed class RunExecutor(
         {
             // A path that can't be filled in or leaves the target host is not sent; the evaluator reports the invariant as not evaluated.
             if (invariants[index].ReadBack?.Path is not { } template
-                || Evaluator.ResolveReadBack(template, prepared.Body) is not { } path
+                || Evaluator.ResolveReadBack(template, prepared.JsonBody) is not { } path
                 || TargetClient.Combine(context.Config.Target.BaseUrl, path) is not { } url)
                 continue;
             var readBack = prepared with { Method = HttpMethod.Get, Url = url, Body = null, Headers = prepared.EnvironmentHeaders };
@@ -786,14 +787,20 @@ public sealed class RunExecutor(
             else
                 headers.Add(new(input.Name, value));
         }
-        var body = filled.Body is { } sent ? Encoding.UTF8.GetBytes(sent.GetRawText()) : null;
-        var contentType = filled.ContentType;
+        var jsonBody = filled.Body is { } sent ? Encoding.UTF8.GetBytes(sent.GetRawText()) : null;
+        var (body, contentType) = (jsonBody, filled.ContentType);
+        var form = filled.Body is not null && FormBody.IsForm(filled.ContentType!);
+        if (form)
+            (body, contentType) = FormBody.Encode(filled.ContentType!, filled.Body!.Value);
 
         var suffix = query.Count > 0 ? $"{path}?{string.Join('&', query)}" : path;
         if (TargetClient.Combine(context.Config.Target.BaseUrl, suffix) is not { } url)
             return (null, $"{operation} does not stay on the target host, so it was not called.");
 
         headers.AddRange(fromEnvironment);
+        // A global Content-Type, often application/json, would misname an encoded form or drop its boundary.
+        if (form)
+            headers.RemoveAll(header => header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
         var secrets = environmentHeaders.Where(header => header.Secret).Select(header => header.Value).ToList();
 
         var credentials = new List<(SchemeInfo Scheme, AuthType Type, string Secret, string? Username, string? Expired, string? Forbidden, string? ForbiddenUsername)>();
@@ -831,7 +838,7 @@ public sealed class RunExecutor(
             }
         }
 
-        return (new Prepared(new HttpMethod(execution.HttpMethod), url, body, contentType, headers, fromEnvironment, secrets, Authenticate,
+        return (new Prepared(new HttpMethod(execution.HttpMethod), url, body, jsonBody, contentType, headers, fromEnvironment, secrets, Authenticate,
             credentials.Count > 0, credentials.Any(c => c.Expired is not null), credentials.Any(c => c.Forbidden is not null)), null);
     }
 

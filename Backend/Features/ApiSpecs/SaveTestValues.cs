@@ -52,9 +52,11 @@ public static class SaveTestValues
         if (body is { } json)
         {
             if (bodyInput is null)
-                errors["body"] = ["This endpoint has no JSON request body."];
+                errors["body"] = ["This endpoint has no request body that ChaosLab can send."];
             else if (json.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
                 errors["body"] = ["The body must be a JSON object or array."];
+            else if (FormBody.IsForm(bodyInput.ContentType) && json.ValueKind != JsonValueKind.Object)
+                errors["body"] = ["A form body must be a JSON object of its fields."];
             else if (System.Text.Encoding.UTF8.GetByteCount(json.GetRawText()) > MaxBodyBytes)
                 errors["body"] = [$"The body must be at most {MaxBodyBytes / 1024} KB."];
         }

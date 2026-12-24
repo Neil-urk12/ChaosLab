@@ -103,7 +103,7 @@ public sealed class TestRunEndpointTests(PostgreSqlFixture postgres)
 
         var unfillable = await UnfillableAsync();
         Assert.Equal(2, unfillable.Count);
-        Assert.Contains(new GetPreflight.Unfillable(upload, TestValues.RunnerMessage(TestValues.NonJsonBodyLabel)), unfillable);
+        Assert.Contains(new GetPreflight.Unfillable(upload, TestValues.RunnerMessage(TestValues.UnsendableBodyLabel)), unfillable);
         Assert.Contains(new GetPreflight.Unfillable(read, TestValues.RunnerMessage("path parameter \"id\"")), unfillable);
 
         // A saved value clears one, and leaving the endpoint out of testing clears the other.
