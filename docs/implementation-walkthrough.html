@@ -751,7 +751,7 @@ function draft(schema: Schema | undefined, schemas: Record<string, unknown>, see
       <ul class="trade">
         <li>Optional and cookie parameters are never sent (<code>// shortcut:</code> at <code>TestValues.cs:47</code>).</li>
         <li>Test values are not credentials and are stored in plain text. Authentication belongs in the environment's encrypted credentials (§1).</li>
-        <li>A required body with no JSON media type (multipart, form) can't be sent, and no test value fixes that.</li>
+        <li>A required body that is neither JSON nor a form (URL-encoded, or multipart without a required file) can't be sent, and no test value fixes that.</li>
         <li>How stateful endpoints are prepared, cleaned up and safely re-run is still open <span class="chip src">PROJECT.md §25 item 5</span>.</li>
       </ul>
     </div>

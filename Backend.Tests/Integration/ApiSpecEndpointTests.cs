@@ -325,7 +325,7 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
-    public async Task A_required_body_that_isnt_json_is_reported_as_unsendable_not_as_a_missing_value()
+    public async Task A_required_body_that_cant_be_sent_is_reported_as_unsendable_not_as_a_missing_value()
     {
         const string upload = """
             openapi: 3.0.3
@@ -334,7 +334,7 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
               /files/{id}:
                 post:
                   parameters: [{name: id, in: path, required: true, schema: {type: string}}]
-                  requestBody: {required: true, content: {multipart/form-data: {schema: {type: object}}}}
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, required: [file], properties: {file: {type: string, format: binary}}}}}}
                   responses: {"201": {description: ok}}
             """;
         await using var database = await postgres.CreateDatabaseAsync();
@@ -347,13 +347,74 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         var warnings = (await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues.Select(w => w.Message).ToList();
         Assert.Equal(2, warnings.Count);
         Assert.Contains(warnings, m => m.Contains("path parameter \"id\"") && m.Contains("Enter test values"));
-        Assert.Contains(warnings, m => m.EndsWith(TestValues.NonJsonBody) && !m.Contains("Enter test values"));
+        Assert.Contains(warnings, m => m.EndsWith(TestValues.UnsendableBody) && !m.Contains("Enter test values"));
 
         var endpoint = Assert.Single((await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!.Endpoints);
         Assert.Null(endpoint.Body);
         // The unsendable body comes first, so the runner reports it rather than the value the user could enter.
-        Assert.Equal([TestValues.NonJsonBodyLabel, "path parameter \"id\""], endpoint.Missing);
-        Assert.Equal(TestValues.NonJsonBody, TestValues.RunnerMessage(endpoint.Missing[0]));
+        Assert.Equal([TestValues.UnsendableBodyLabel, "path parameter \"id\""], endpoint.Missing);
+        Assert.Equal(TestValues.UnsendableBody, TestValues.RunnerMessage(endpoint.Missing[0]));
+    }
+
+    [Fact]
+    public async Task Form_bodies_take_test_values_unless_a_file_is_required()
+    {
+        const string forms = """
+            openapi: 3.1.0
+            info: {title: Forms, version: "1.0"}
+            components:
+              schemas:
+                Upload: {type: object, required: [file], properties: {file: {type: string, contentMediaType: application/octet-stream}}}
+            paths:
+              /login:
+                post:
+                  requestBody: {required: true, content: {application/x-www-form-urlencoded: {schema: {type: object, required: [username], properties: {username: {type: string}}}}}}
+                  responses: {"200": {description: ok}}
+              /both:
+                post:
+                  requestBody: {required: true, content: {application/x-www-form-urlencoded: {example: {a: 1}}, application/json: {example: {a: 1}}}}
+                  responses: {"200": {description: ok}}
+              /avatar:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, required: [name], properties: {name: {type: string}, photo: {type: string, contentMediaType: image/png}}}}}}
+                  responses: {"200": {description: ok}}
+              /text-example:
+                post:
+                  requestBody: {required: true, content: {application/x-www-form-urlencoded: {example: "a=1"}}}
+                  responses: {"200": {description: ok}}
+              /upload:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {$ref: "#/components/schemas/Upload"}}}}
+                  responses: {"200": {description: ok}}
+              /uploads:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {allOf: [{type: object, required: [files], properties: {files: {type: array, items: {type: string, format: binary}}}}]}}}}
+                  responses: {"200": {description: ok}}
+            """;
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+        (await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content = forms })).EnsureSuccessStatusCode();
+        var endpoints = (await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!.Endpoints
+            .ToDictionary(e => e.Path);
+
+        Assert.Equal((FormBody.UrlEncoded, false), (endpoints["/login"].Body!.ContentType, endpoints["/login"].Body!.HasExample));
+        Assert.Equal([TestValues.BodyLabel], endpoints["/login"].Missing);
+        // JSON is preferred, as before, and an optional file doesn't stop a multipart form.
+        Assert.Equal("application/json", endpoints["/both"].Body!.ContentType);
+        Assert.Equal(FormBody.Multipart, endpoints["/avatar"].Body!.ContentType);
+        // An example that isn't an object of fields can't be encoded.
+        Assert.False(endpoints["/text-example"].Body!.HasExample);
+        Assert.Equal([TestValues.BodyLabel], endpoints["/text-example"].Missing);
+        Assert.All(new[] { "/upload", "/uploads" }, path => Assert.Equal([TestValues.UnsendableBodyLabel], endpoints[path].Missing));
+
+        async Task<HttpStatusCode> Save(object body) =>
+            (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{endpoints["/login"].Id}/test-values", new { body })).StatusCode;
+        Assert.Equal(HttpStatusCode.BadRequest, await Save(new[] { 1 }));
+        Assert.Equal(HttpStatusCode.NoContent, await Save(new { username = "ana" }));
+        var saved = (await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!;
+        Assert.Empty(saved.Endpoints.Single(e => e.Path == "/login").Missing);
     }
 
     [Fact]

@@ -190,11 +190,12 @@
 	let bodyText = $state('');
 	let valuesError = $state('');
 	let valuesBusy = $state(false);
-	// TestValues.NonJsonBodyLabel: a required body that isn't JSON, which no test value can fix.
-	const NON_JSON_BODY = 'request body (not JSON)';
-	const fillable = (e: SpecEndpoint) => e.missing.filter((m) => m !== NON_JSON_BODY);
+	// TestValues.UnsendableBodyLabel: a required body that is a file or another format no test value can hold.
+	const UNSENDABLE_BODY = 'request body (unsupported type)';
+	const fillable = (e: SpecEndpoint) => e.missing.filter((m) => m !== UNSENDABLE_BODY);
 	const needsValues = (e: SpecEndpoint) => e.testing === 'Included' && fillable(e).length > 0;
-	const cantSend = (e: SpecEndpoint) => e.testing === 'Included' && e.missing.includes(NON_JSON_BODY);
+	const cantSend = (e: SpecEndpoint) => e.testing === 'Included' && e.missing.includes(UNSENDABLE_BODY);
+	const isForm = (contentType: string) => /^(application\/x-www-form-urlencoded|multipart\/form-data)\b/i.test(contentType);
 	const hasInputs = (e: SpecEndpoint) => e.body !== null || e.inputs.some((i) => !i.generated);
 
 	function openValues(e: SpecEndpoint) {
@@ -529,7 +530,7 @@
 								{/if}
 								{#if cantSend(endpoint)}
 									<span class="mt-1 flex items-center gap-1.5 text-[11px] text-amber-300">
-										{@render svg(icon.alert, 'size-3.5 shrink-0')}Can't run: the request body isn't JSON, and ChaosLab only sends JSON bodies.
+										{@render svg(icon.alert, 'size-3.5 shrink-0')}Can't run: ChaosLab sends JSON and form bodies, not files or other formats.
 									</span>
 								{/if}
 							</td>
@@ -610,9 +611,10 @@
 													readonly={!canEdit}
 													rows="8"
 													spellcheck="false"
-													placeholder={endpoint.body.hasExample ? 'Empty: the spec example is sent.' : 'A JSON object or array. Empty: no body.'}
+													placeholder={endpoint.body.hasExample ? 'Empty: the spec example is sent.' : isForm(endpoint.body.contentType) ? 'A JSON object of the form fields. Empty: no body.' : 'A JSON object or array. Empty: no body.'}
 													class="mt-2 block w-full rounded-md border border-line bg-field p-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-accent focus:ring-1 focus:ring-accent"
 												></textarea>
+												{#if isForm(endpoint.body.contentType)}<p class="mt-1 text-[11px] text-slate-500">Write the fields as a JSON object. ChaosLab sends them as a form; an array repeats its field. File fields can't be sent.</p>{/if}
 												{#if canEdit}<p class="mt-1 text-[11px] text-slate-500">A draft is only a starting point. Review it; nothing is sent until you save.</p>{/if}
 											</div>
 										{/if}

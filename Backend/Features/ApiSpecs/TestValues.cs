@@ -3,10 +3,11 @@ using Backend.Features.TestRuns;
 
 namespace Backend.Features.ApiSpecs;
 
-// What the runner sends for an endpoint's required path, query and header parameters and its JSON body: the value an
+// What the runner sends for an endpoint's required path, query and header parameters and its JSON or form body: the value an
 // owner or editor saved (ApiEndpoint.TestValues), then the spec's example, default or enum value (PROJECT.md 26).
 // Shared by the runner, the import warnings and the spec page, so the three can't drift apart.
-// Saved shape: { "parameters": { "path:vehicle_id": "42", "header:X-Tenant": "a" }, "body": { ... } }.
+// Saved shape: { "parameters": { "path:vehicle_id": "42", "header:X-Tenant": "a" }, "body": { ... } }. A form body is saved
+// as a JSON object of its fields (FormBody).
 public static class TestValues
 {
     public const string Hint = "Enter it under Test values on the endpoint list.";
@@ -14,7 +15,7 @@ public static class TestValues
     // in: path, query or header. Generated: the runner fills it on every request, so it needs no value.
     public sealed record Input(string Key, string In, string Name, string? Example, bool Generated);
 
-    // Schema is the JSON media type's schema, with the requestBody $ref resolved; component $refs inside stay as they are.
+    // Schema is the media type's schema, with the requestBody $ref resolved; component $refs inside stay as they are.
     public sealed record BodyInput(string ContentType, JsonElement? Schema, bool Required, bool HasExample);
 
     // Missing holds labels such as path parameter "id" or request body. Inputs and BodyInput are what Inputs returned.
@@ -23,14 +24,14 @@ public static class TestValues
 
     public const string BodyLabel = "request body";
 
-    // A required body with no JSON media type (multipart, form): the runner can't send it, and no test value fixes that.
-    public const string NonJsonBodyLabel = "request body (not JSON)";
-    public const string NonJsonBody = "The request body is required, but it isn't JSON, and ChaosLab only sends JSON request bodies.";
+    // A required body that is neither JSON nor a form without files: the runner can't send it, and no test value fixes that.
+    public const string UnsendableBodyLabel = "request body (unsupported type)";
+    public const string UnsendableBody = "The request body is required, but ChaosLab can't send it: it sends JSON and form fields, not files or other formats.";
 
     public static string Key(string location, string name) => $"{location}:{name}";
 
-    // The required path, query and header parameters, and the JSON body if the endpoint has one. bodyRequired is true
-    // also for a required body without a JSON media type, which can't be filled.
+    // The required path, query and header parameters, and the body if the runner can send it: JSON, else a form.
+    // bodyRequired is true also for a required body it can't send, which can't be filled.
     public static (List<Input> Parameters, BodyInput? Body, bool BodyRequired) Inputs(
         JsonElement root, JsonElement parameters, JsonElement? requestBody)
     {
@@ -59,13 +60,16 @@ public static class TestValues
             return (inputs, null, false);
         var bodyRequired = body.TryGetProperty("required", out var bodyFlag) && bodyFlag.ValueKind == JsonValueKind.True;
         var media = body.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object
-            ? content.EnumerateObject().Where(type => type.Name.Contains("json", StringComparison.OrdinalIgnoreCase))
-                .Select(type => (JsonProperty?)type).FirstOrDefault()
+            ? content.EnumerateObject().Where(type => type.Value.ValueKind == JsonValueKind.Object)
+                .Select(type => (Type: (JsonProperty?)type, Rank: type.Name.Contains("json", StringComparison.OrdinalIgnoreCase) ? 0
+                    : FormBody.Is(type.Name, FormBody.UrlEncoded) ? 1
+                    : FormBody.Is(type.Name, FormBody.Multipart) && !FormBody.NeedsFile(root, type.Value) ? 2 : 3))
+                .Where(type => type.Rank < 3).OrderBy(type => type.Rank).Select(type => type.Type).FirstOrDefault()
             : null;
-        if (media is not { Value.ValueKind: JsonValueKind.Object } json)
+        if (media is not { } chosen)
             return (inputs, null, bodyRequired);
-        return (inputs, new BodyInput(json.Name, json.Value.TryGetProperty("schema", out var schema) ? schema : null, bodyRequired,
-            Example(root, json.Value) is not null), bodyRequired);
+        return (inputs, new BodyInput(chosen.Name, chosen.Value.TryGetProperty("schema", out var schema) ? schema : null, bodyRequired,
+            BodyExample(root, chosen.Name, chosen.Value) is not null), bodyRequired);
     }
 
     // The values to send. A body is sent when one is saved or the spec has an example, even if it is optional.
@@ -91,14 +95,17 @@ public static class TestValues
 
         JsonElement? body = saved is { ValueKind: JsonValueKind.Object } withBody && withBody.TryGetProperty("body", out var savedBody)
             && savedBody.ValueKind is JsonValueKind.Object or JsonValueKind.Array ? savedBody : null;
+        // A re-import can turn a JSON body into a form, and a saved array is no form.
+        if (bodyInput is not null && !Fits(bodyInput.ContentType, body))
+            body = null;
         if (bodyInput is not null)
             body ??= Deref(root, requestBody!.Value) is { } resolved && resolved.TryGetProperty("content", out var content)
-                && content.TryGetProperty(bodyInput.ContentType, out var media) ? Example(root, media) : null;
+                && content.TryGetProperty(bodyInput.ContentType, out var media) ? BodyExample(root, bodyInput.ContentType, media) : null;
         else
             body = null;
         // The unsendable body goes first, so the runner reports it rather than a value the user could enter.
         if (body is null && bodyRequired && bodyInput is null)
-            missing.Insert(0, NonJsonBodyLabel);
+            missing.Insert(0, UnsendableBodyLabel);
         else if (body is null && bodyRequired)
             missing.Add(BodyLabel);
         return new(filled, body is null ? null : bodyInput!.ContentType, body, missing, inputs, bodyInput);
@@ -107,10 +114,17 @@ public static class TestValues
     // Why the runner could not build the request, for one missing label from Fill.
     public static string RunnerMessage(string missing) => missing switch
     {
-        NonJsonBodyLabel => NonJsonBody,
-        BodyLabel => $"The request body is required, but it has no saved test value and the spec has no JSON example for it. {Hint}",
+        UnsendableBodyLabel => UnsendableBody,
+        BodyLabel => $"The request body is required, but it has no saved test value and the spec has no usable example for it. {Hint}",
         _ => $"The required {missing} has no saved test value and no example, default or enum value in the spec. {Hint}"
     };
+
+    // Form fields need an object; a JSON body can be anything.
+    private static bool Fits(string contentType, JsonElement? body) =>
+        !FormBody.IsForm(contentType) || body is { ValueKind: JsonValueKind.Object };
+
+    private static JsonElement? BodyExample(JsonElement root, string contentType, JsonElement media) =>
+        Example(root, media) is { } example && Fits(contentType, example) ? example : null;
 
     // An example from the spec: the object's own example, its first named example, or its schema's example, default or
     // first enum value.
@@ -132,7 +146,7 @@ public static class TestValues
         return null;
     }
 
-    private static JsonElement? Deref(JsonElement root, JsonElement element) =>
+    internal static JsonElement? Deref(JsonElement root, JsonElement element) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty("$ref", out var reference)
             ? SpecDocument.Resolve(root, reference.GetString())
             : element;

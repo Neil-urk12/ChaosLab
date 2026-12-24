@@ -121,14 +121,14 @@ public static class ImportSpec
         {
             var missing = TestValues.Fill(parsed.Document.RootElement, endpoint.Parameters.RootElement,
                 endpoint.RequestBodySchema?.RootElement, endpoint.TestValues?.RootElement).Missing;
-            var fillable = missing.Where(label => label != TestValues.NonJsonBodyLabel).ToList();
+            var fillable = missing.Where(label => label != TestValues.UnsendableBodyLabel).ToList();
             var location = $"paths.{endpoint.Path}.{endpoint.HttpMethod.ToLowerInvariant()}";
             if (fillable.Count > 0)
                 issues.Add(new(IssueSeverity.Warning, location,
                     $"{endpoint.HttpMethod} {endpoint.Path} can't be run yet: the {string.Join(", ", fillable)} "
                     + $"{(fillable.Count == 1 ? "has" : "have")} no example in the spec. Enter test values on the endpoint list."));
             if (fillable.Count < missing.Count)
-                issues.Add(new(IssueSeverity.Warning, location, $"{endpoint.HttpMethod} {endpoint.Path} can't be run: {TestValues.NonJsonBody}"));
+                issues.Add(new(IssueSeverity.Warning, location, $"{endpoint.HttpMethod} {endpoint.Path} can't be run: {TestValues.UnsendableBody}"));
         }
 
         var spec = new ApiSpec
