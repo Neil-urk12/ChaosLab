@@ -23,6 +23,15 @@ test('sign-out that never reaches the server stays put and says so', async ({ pa
 	await expect(page).toHaveURL(`${origin}/`);
 });
 
+test('sign-out that the server never answers says so after the timeout', async ({ page }) => {
+	await signedIn(page);
+	await page.route('**/api/auth/logout', () => {});
+	await page.goto(`${origin}/`);
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Could not sign out. Check your connection and try again.', { timeout: 15_000 });
+	await expect(page).toHaveURL(`${origin}/`);
+});
+
 // The session may still be valid after any of these, so none of them may lead to the sign-in page.
 for (const [status, message] of [
 	[500, 'Could not sign out. The server hit an error (HTTP 500). Try again or check its logs.'],

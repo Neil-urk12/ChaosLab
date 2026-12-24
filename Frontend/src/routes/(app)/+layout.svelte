@@ -73,7 +73,8 @@
   afterNavigate(() => (logoutError = null));
   async function logout() {
     logoutError = null;
-    const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    // Times out, so a server that never answers gets the message too instead of nothing.
+    const res = await fetch("/api/auth/logout", { method: "POST", signal: AbortSignal.timeout(10_000) }).catch(() => null);
     if (res && (res.ok || res.status === 401)) return goto("/login");
     logoutError =
       res && isServerError(res.status)
