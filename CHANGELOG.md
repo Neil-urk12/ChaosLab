@@ -127,6 +127,13 @@ by date.
   load. Pull down to try again." once a pull to refresh loaded. Before, the error stayed
   above the loaded content until the screen was reopened or the run gained findings.
 
+- On mobile, a scenario of a run with no findings yet opened from what was already loaded
+  when the server could not be reached. Before, it showed only "Could not load. Pull down
+  to try again."
+
+- On mobile, a slow first load that failed after a pull to refresh had worked no longer put
+  "Could not load. Pull down to try again." above the loaded content.
+
 - Sign-in on web and mobile said "The server hit an error (HTTP 500). Try again or check
   its logs." when ChaosLab itself answered with a 5xx, for example while its database was
   down. Before, both said the server could not be reached. A 502, 503 or 504 from a

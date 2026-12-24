@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, createClient, normalizeServerUrl, type Tokens } from './client';
 
@@ -63,25 +63,34 @@ export function useLoad<T>(path: string, whenMissing?: T) {
   const [data, setData] = useState<T | undefined>(() => cache.get(path) as T | undefined);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // A pull to refresh can overlap the first load. An answer older than the last good one is dropped, so a slow
+  // request that fails late can't put an error above newer content, nor an old result replace it.
+  const started = useRef(0);
+  const lastGood = useRef(0);
 
   const load = useCallback(
-    () =>
-      api.request<T>(path).then(
+    () => {
+      const request = ++started.current;
+      const show = (value: T) => {
+        lastGood.current = request;
+        cache.set(path, value);
+        setData(value);
+        setError(null);
+      };
+      return api.request<T>(path).then(
         (value) => {
-          cache.set(path, value);
-          setData(value);
-          setError(null);
+          if (request > lastGood.current) show(value);
         },
         (e) => {
+          if (request < lastGood.current) return;
           const status = e instanceof ApiError ? e.status : 0;
-          if (status === 404 && whenMissing !== undefined) {
-            // A 404 with a stand-in is a good answer, so it clears an error left by an earlier failed load.
-            setData(whenMissing);
-            setError(null);
-          } else if (status === 401) return; // Signed out; the layout swaps to the login screen.
+          // A 404 with a stand-in is a good answer: it is cached and clears an error left by an earlier failed load.
+          if (status === 404 && whenMissing !== undefined) show(whenMissing);
+          else if (status === 401) return; // Signed out; the layout swaps to the login screen.
           else setError(status === 404 ? 'This no longer exists, or you no longer have access to it.' : 'Could not load. Pull down to try again.');
         },
-      ),
+      );
+    },
     // whenMissing is a constant per call site; listing it would reload on every render when it is a literal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [path],
