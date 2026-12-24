@@ -289,6 +289,8 @@ export type RunPreflight = {
 	blockers: string[];
 	// Included scenarios the runner will skip for a gap in the settings; a run with one is not scored.
 	skips: { scenarioId: string; reason: string }[];
+	// Included endpoints whose request can't be built; their scenarios fail, so a run with one is not scored either.
+	unfillable: { endpointId: string; reason: string }[];
 };
 
 export type ObservationOutcome =

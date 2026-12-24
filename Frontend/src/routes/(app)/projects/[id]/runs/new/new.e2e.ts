@@ -21,7 +21,8 @@ const preflight = (blockers: string[] = []) => ({
 	spec: { openApiVersion: '3.0.3', operationCount: 3, neverTestCount: 1 },
 	scoringVersion: '1.0',
 	blockers,
-	skips: [{ scenarioId: 's4', reason: 'No credential is stored for this operation, so there is none to take away.' }]
+	skips: [{ scenarioId: 's4', reason: 'No credential is stored for this operation, so there is none to take away.' }],
+	unfillable: [{ endpointId: 'e2', reason: 'The request body is required, but it has no saved test value.' }]
 });
 
 async function mockApi(page: Page, blockers: string[] = []) {
@@ -67,9 +68,12 @@ test('starts a run with the chosen scenarios after confirming state-changing one
 	await expect(page.getByText('Target reachable')).toBeVisible();
 	await expect(page.getByText('"Never test" operation is hidden')).toBeVisible();
 	// s4 is selected and the preflight says it will be skipped, so the run would get no score.
-	await expect(page.getByRole('status').filter({ hasText: "won't be scored" })).toContainText(
+	await expect(page.getByRole('status').filter({ hasText: 'will be skipped' })).toContainText(
 		'1 scenario: No credential is stored for this operation'
 	);
+	// e2's request can't be built: s3 fails, and s4 is skipped before that, so it isn't counted again.
+	const unfillable = page.getByRole('status').filter({ hasText: "can't build the request" });
+	await expect(unfillable).toContainText('POST /payments (1 scenario): The request body is required');
 
 	const start = page.getByRole('button', { name: 'Start run' });
 	await expect(start).toBeDisabled();
@@ -105,7 +109,7 @@ test('rerun starts from the failed or degraded scenarios still in the catalog', 
 		/Rerunning the 2 failed or degraded scenarios of RUN-007\.\s+1 is no longer in the included endpoints/
 	);
 	await expect(page.getByText('Target reachable')).toBeVisible();
-	// Only the degraded GET scenario is selected, so no state-changing confirmation is needed and no skip warning.
+	// Only the degraded GET scenario is selected, so no state-changing confirmation is needed and neither warning shows.
 	await expect(page.getByText("won't be scored")).toHaveCount(0);
 	await page.getByRole('button', { name: 'Start run' }).click();
 	await expect(page).toHaveURL(`${origin}/projects/p/runs/r1`);

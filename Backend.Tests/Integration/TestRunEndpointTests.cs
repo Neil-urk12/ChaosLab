@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
+using Backend.Features.ApiSpecs;
 using Backend.Features.Projects;
 using Backend.Features.TestRuns;
 using Backend.Infrastructure.Data;
@@ -65,6 +66,52 @@ public sealed class TestRunEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(gets.Order(), config.GetProperty("scenarioIds").EnumerateArray().Select(id => id.GetGuid()).Order());
         Assert.Equal(Enumerable.Range(1, gets.Count), run.ScenarioExecutions.Select(e => e.SequenceNo).Order());
         Assert.All(run.ScenarioExecutions, e => Assert.Equal(ScenarioExecutionStatus.Queued, e.Status));
+    }
+
+    [Fact]
+    public async Task Preflight_names_the_included_endpoints_whose_request_cant_be_built()
+    {
+        const string spec = """
+            openapi: 3.0.3
+            info: {title: Files, version: "1.0"}
+            security: [{bearerAuth: []}]
+            components: {securitySchemes: {bearerAuth: {type: http, scheme: bearer}}}
+            paths:
+              /files:
+                get: {responses: {"200": {description: ok}}}
+                post:
+                  requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+                  responses: {"201": {description: created}}
+              /files/{id}:
+                get:
+                  parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+                  responses: {"200": {description: ok}}
+            """;
+        using var listener = StartTarget(new ConcurrentQueue<Received>(), out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        Guid Endpoint(string method, string path) => scenarios.First(s => s.HttpMethod == method && s.Path == path).EndpointId;
+        var (upload, read) = (Endpoint("POST", "/files"), Endpoint("GET", "/files/{id}"));
+        async Task<List<GetPreflight.Unfillable>> UnfillableAsync()
+        {
+            var preflight = (await client.GetFromJsonAsync<GetPreflight.Response>($"/api/projects/{projectId}/runs/preflight", Json))!;
+            Assert.Empty(preflight.Blockers);
+            return preflight.Unfillable;
+        }
+
+        var unfillable = await UnfillableAsync();
+        Assert.Equal(2, unfillable.Count);
+        Assert.Contains(new GetPreflight.Unfillable(upload, TestValues.RunnerMessage(TestValues.NonJsonBodyLabel)), unfillable);
+        Assert.Contains(new GetPreflight.Unfillable(read, TestValues.RunnerMessage("path parameter \"id\"")), unfillable);
+
+        // A saved value clears one, and leaving the endpoint out of testing clears the other.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{read}/test-values",
+            new { parameters = new Dictionary<string, string> { ["path:id"] = "1" } })).StatusCode);
+        Assert.Equal(upload, Assert.Single(await UnfillableAsync()).EndpointId);
+        (await client.PatchAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{upload}", new { testing = "Excluded" })).EnsureSuccessStatusCode();
+        Assert.Empty(await UnfillableAsync());
     }
 
     [Fact]

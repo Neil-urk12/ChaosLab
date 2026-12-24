@@ -24,6 +24,11 @@ by date.
   the preflight only said a credential was not configured, and the run ended Partially
   completed with no score.
 
+- The New Run page warned that a run would not be scored when a selected endpoint's request
+  could not be built, because a required value was missing or its body could not be sent. It
+  named each endpoint, how many of its selected scenarios would fail, and why. Before, only
+  the specification page said so, and the run ended Partially completed with no score.
+
 - A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
   demo API's spec, saved its target and token, generated and ran scenarios, then read
   the findings and downloaded the PDF report. Ten users then read the project's pages
