@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
+using Backend.Features.ApiSpecs;
 using Backend.Features.Environments;
 using Backend.Features.Projects;
 using Backend.Infrastructure.Data;
@@ -17,9 +18,12 @@ public static class GetPreflight
 {
     public sealed record Response(
         Target? Target, Reachability? Reachability, List<CredentialCheck> Credentials, Spec? Spec,
-        string ScoringVersion, List<string> Blockers, List<Skip> Skips);
+        string ScoringVersion, List<string> Blockers, List<Skip> Skips, List<Unfillable> Unfillable);
 
     public sealed record Skip(Guid ScenarioId, string Reason);
+
+    // An included endpoint whose request the runner can't build, so each of its scenarios that isn't skipped fails.
+    public sealed record Unfillable(Guid EndpointId, string Reason);
 
     public sealed record Target(string Name, string BaseUrl, EnvironmentKind Kind, bool Authorized, string? ResetRequest);
 
@@ -58,11 +62,15 @@ public static class GetPreflight
         // Only schemes that an included operation uses matter for the run.
         var included = await db.ApiEndpoints.AsNoTracking()
             .Where(endpoint => endpoint.ApiSpec.ProjectId == id && endpoint.ApiSpec.IsActive && endpoint.Testing == EndpointTesting.Included)
-            .Select(endpoint => endpoint.HttpMethod + " " + endpoint.Path)
+            .Select(endpoint => new
+            {
+                endpoint.Id, Operation = endpoint.HttpMethod + " " + endpoint.Path, endpoint.Parameters,
+                endpoint.RequestBodySchema, endpoint.TestValues
+            })
             .ToListAsync(cancellationToken);
         var schemes = active is null ? [] : await SchemeInfo.ForSpecAsync(db, active.Id, active.ParsedDocument.RootElement, cancellationToken);
         var credentials = schemes
-            .Where(scheme => scheme.Operations.Any(included.Contains))
+            .Where(scheme => included.Any(endpoint => scheme.Operations.Contains(endpoint.Operation)))
             .Select(scheme =>
             {
                 var profile = environment?.AuthProfiles.SingleOrDefault(profile => profile.Name == scheme.Name);
@@ -92,11 +100,19 @@ public static class GetPreflight
             }
         }
 
+        // The same check and message as the runner's (RunExecutor.Prepare). A failed scenario leaves the run unscored too.
+        var unfillable = included
+            .Select(endpoint => (endpoint.Id, TestValues.Fill(active!.ParsedDocument.RootElement, endpoint.Parameters.RootElement,
+                endpoint.RequestBodySchema?.RootElement, endpoint.TestValues?.RootElement).Missing))
+            .Where(endpoint => endpoint.Missing.Count > 0)
+            .Select(endpoint => new Unfillable(endpoint.Id, TestValues.RunnerMessage(endpoint.Missing[0])))
+            .ToList();
+
         return TypedResults.Ok(new Response(
             environment is null ? null : new Target(environment.Name, environment.BaseUrl, environment.Kind,
                 environment.AuthorizationConfirmedAt is not null, environment.ResetRequest),
             reachability, credentials, spec, CreateRun.ScoringVersion,
-            Blockers(environment, reachability, spec is not null, included.Count > 0), skips));
+            Blockers(environment, reachability, spec is not null, included.Count > 0), skips, unfillable));
     }
 
     // Problems that stop a run from being created; CreateRun re-checks them.

@@ -111,6 +111,14 @@
 		}
 		return [...counts];
 	});
+	// Selected endpoints whose request can't be built. A scenario that is skipped anyway never gets that far.
+	const unfillable = $derived.by(() => {
+		const skips = new Set(preflight?.skips.map((s) => s.scenarioId));
+		return (preflight?.unfillable ?? []).flatMap(({ endpointId, reason }) => {
+			const failing = selected.filter((s) => s.endpointId === endpointId && !skips.has(s.id));
+			return failing.length ? [{ endpointId, reason, count: failing.length, name: `${failing[0].httpMethod} ${failing[0].path}` }] : [];
+		});
+	});
 	const perEndpoint = $derived.by(() => {
 		const counts = new Map<string, number>();
 		for (const s of scenarios) if (chosen(s)) counts.set(s.endpointId, (counts.get(s.endpointId) ?? 0) + 1);
@@ -282,6 +290,15 @@
 				<ul class="mt-2 list-disc space-y-1 pl-4">
 					{#each skipped as [reason, count] (reason)}<li>{count} {count === 1 ? 'scenario' : 'scenarios'}: {reason}</li>{/each}
 				</ul>
+			</div>
+		{/if}
+		{#if unfillable.length}
+			<div class="mt-4 rounded-md border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-100" role="status">
+				<p class="font-medium">This run won't be scored: ChaosLab can't build the request for {unfillable.length === 1 ? 'this endpoint' : 'these endpoints'}, so {unfillable.length === 1 ? 'its' : 'their'} scenarios will fail.</p>
+				<ul class="mt-2 max-h-60 list-disc space-y-1 overflow-y-auto pl-4">
+					{#each unfillable as { endpointId, name, count, reason } (endpointId)}<li><span class="font-mono">{name}</span> ({count} {count === 1 ? 'scenario' : 'scenarios'}): {reason}</li>{/each}
+				</ul>
+				<p class="mt-2">Clear {unfillable.length === 1 ? 'it' : 'them'} below to leave {unfillable.length === 1 ? 'it' : 'them'} out of this run, or see the <a href="{base}/spec" class="underline">API specification tab</a>.</p>
 			</div>
 		{/if}
 	</section>
