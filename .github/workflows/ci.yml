@@ -1,7 +1,8 @@
 name: CI
 
-# Runs the backend tests and the frontend check and unit tests on every push to develop and on every PR into it.
-# release.yml runs the same steps again before it publishes an image for a version tag.
+# Runs the backend tests, the frontend check, unit and browser tests, and the mobile check, lint and tests on every push
+# to develop and on every PR into it. release.yml runs the backend tests and the frontend check and unit tests again
+# before it publishes an image for a version tag.
 on:
   push:
     branches: [develop]
@@ -48,3 +49,44 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
       - run: pnpm run test:unit -- --run
+
+  # Playwright against the built site, with the API mocked in each test, so it needs no backend.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: Frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:e2e
+
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: Mobile/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm run lint
+      - run: pnpm test
