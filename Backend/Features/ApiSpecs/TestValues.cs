@@ -126,8 +126,7 @@ public static class TestValues
     private static JsonElement? BodyExample(JsonElement root, string contentType, JsonElement media) =>
         Example(root, media) is { } example && Fits(contentType, example) ? example : null;
 
-    // An example from the spec: the object's own example, its first named example, or its schema's example, default or
-    // first enum value.
+    // An example from the spec: the object's own example, its first named example, or its schema's (SchemaExample).
     private static JsonElement? Example(JsonElement root, JsonElement owner)
     {
         if (owner.TryGetProperty("example", out var example))
@@ -136,14 +135,7 @@ public static class TestValues
             foreach (var named in examples.EnumerateObject())
                 if (Deref(root, named.Value) is { ValueKind: JsonValueKind.Object } resolved && resolved.TryGetProperty("value", out var value))
                     return value;
-        if (owner.TryGetProperty("schema", out var raw) && Deref(root, raw) is { ValueKind: JsonValueKind.Object } schema)
-        {
-            if (schema.TryGetProperty("example", out example) || schema.TryGetProperty("default", out example))
-                return example;
-            if (schema.TryGetProperty("enum", out var values) && values.ValueKind == JsonValueKind.Array && values.GetArrayLength() > 0)
-                return values[0];
-        }
-        return null;
+        return owner.TryGetProperty("schema", out var schema) ? SchemaExample.Of(root, schema) : null;
     }
 
     internal static JsonElement? Deref(JsonElement root, JsonElement element) =>

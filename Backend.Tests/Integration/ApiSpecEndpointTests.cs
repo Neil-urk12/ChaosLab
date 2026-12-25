@@ -324,6 +324,46 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(["request body"], cleared.Missing);
     }
 
+    // Laid out as FastAPI writes Path(examples=[7]), Field(examples=["keyboard"]) and Body(examples=[...]).
+    internal const string FastApi = """
+        openapi: 3.1.0
+        info: {title: FastAPI, version: "1.0"}
+        security: [{bearerAuth: []}]
+        components:
+          securitySchemes: {bearerAuth: {type: http, scheme: bearer}}
+          schemas:
+            Order: {type: object, required: [item, quantity], properties: {item: {type: string, title: Item, examples: [keyboard]}, quantity: {type: integer, examples: [2]}, note: {type: string, examples: [fragile]}}}
+            Note: {type: object, required: [text], properties: {text: {type: string}}}
+        paths:
+          /orders/{order_id}:
+            put:
+              parameters: [{name: order_id, in: path, required: true, schema: {type: integer, examples: [7], title: Order Id}}]
+              requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Order"}}}}
+              responses: {"200": {description: ok}}
+          /notes:
+            post:
+              requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Note", examples: [{text: hello}]}}}}
+              responses: {"200": {description: ok}}
+        """;
+
+    [Fact]
+    public async Task A_spec_with_FastAPI_examples_imports_without_warnings()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+
+        var import = await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content = FastApi });
+        Assert.Equal(HttpStatusCode.Created, import.StatusCode);
+        Assert.Empty((await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues);
+
+        var endpoints = (await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!.Endpoints;
+        Assert.All(endpoints, endpoint => Assert.Empty(endpoint.Missing));
+        Assert.All(endpoints, endpoint => Assert.True(endpoint.Body!.HasExample));
+        Assert.Equal("7", Assert.Single(endpoints.Single(endpoint => endpoint.Path == "/orders/{order_id}").Inputs).Example);
+    }
+
     [Fact]
     public async Task A_required_body_that_cant_be_sent_is_reported_as_unsendable_not_as_a_missing_value()
     {

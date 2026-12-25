@@ -1,11 +1,13 @@
 // "Draft from schema" for the test-values body editor (PROJECT.md 26): a value that follows a JSON schema, for the
 // user to review and save. Never sent until saved. Fills required properties only; each value is the schema's
-// example, then enum[0], then default, then a placeholder for its format, then one for its type.
+// example, then examples[0] (OpenAPI 3.1), then enum[0], then default, then a placeholder for its format, then one for
+// its type.
 type Schema = {
 	$ref?: string;
 	type?: string | string[];
 	format?: string;
 	example?: unknown;
+	examples?: unknown[];
 	enum?: unknown[];
 	default?: unknown;
 	properties?: Record<string, Schema>;
@@ -38,15 +40,17 @@ export function draftFromSchema(schema: unknown, schemas: Record<string, unknown
 
 function draft(schema: Schema | undefined, schemas: Record<string, unknown>, seen: string[]): unknown {
 	if (!schema || typeof schema !== 'object') return null;
+	// Before the $ref: OpenAPI 3.1 allows these beside one, where they are about this use of the schema.
+	if (schema.example !== undefined) return schema.example;
+	if (Array.isArray(schema.examples) && schema.examples.length) return schema.examples[0];
+	if (schema.enum?.length) return schema.enum[0];
+	if (schema.default !== undefined) return schema.default;
 	if (schema.$ref) {
 		const name = schema.$ref.startsWith('#/components/schemas/') ? schema.$ref.split('/').pop()! : null;
 		// A schema that contains itself stops at null instead of recursing forever.
 		if (!name || seen.includes(name) || !(name in schemas)) return null;
 		return draft(schemas[name] as Schema, schemas, [...seen, name]);
 	}
-	if (schema.example !== undefined) return schema.example;
-	if (schema.enum?.length) return schema.enum[0];
-	if (schema.default !== undefined) return schema.default;
 	if (schema.allOf?.length) {
 		const parts = schema.allOf.map((part) => draft(part, schemas, seen));
 		if (parts.every((part) => part !== null && typeof part === 'object' && !Array.isArray(part)))
