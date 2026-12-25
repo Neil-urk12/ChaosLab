@@ -29,7 +29,12 @@ by date.
   object of its fields, or came from the spec's example, and were sent as a form. An array
   repeated its field, and an object was sent as JSON. A global `Content-Type` header did
   not apply to a form. Before, every scenario on an endpoint that required a form failed,
-  which left the run unscored. Files and other formats still could not be sent.
+  which left the run unscored. Files and other formats still could not be sent: an optional
+  file field was left out, even when the example or test value named one.
+
+- A Swagger 2.0 form counted as required when one of its fields was. Before, a missing value
+  or a required file was not reported, and the endpoint was tested with an empty request. A
+  specification imported earlier has to be imported again.
 
 - The New Run page warned that a run would not be scored when a selected endpoint's request
   could not be built, because a required value was missing or its body could not be sent. It
