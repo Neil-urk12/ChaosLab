@@ -766,8 +766,8 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
                     required: true
                     content:
                       multipart/form-data:
-                        schema: {type: object, properties: {photo: {type: string, format: binary}}}
-                        example: {name: "Zoë", tags: [a, b], address: {city: Cebu}, nickname: null}
+                        schema: {type: object, properties: {photo: {type: string, format: binary}, scans: {type: array, items: {type: string, format: binary}}}}
+                        example: {name: "Zoë", photo: cat.png, scans: [a.pdf, b.pdf], tags: [a, b], address: {city: Cebu}, nickname: null}
                   responses: {"200": {description: ok}}
             """;
         var received = new ConcurrentQueue<Received>();

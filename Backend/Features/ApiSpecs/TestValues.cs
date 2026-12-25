@@ -62,8 +62,8 @@ public static class TestValues
         var media = body.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object
             ? content.EnumerateObject().Where(type => type.Value.ValueKind == JsonValueKind.Object)
                 .Select(type => (Type: (JsonProperty?)type, Rank: type.Name.Contains("json", StringComparison.OrdinalIgnoreCase) ? 0
-                    : FormBody.Is(type.Name, FormBody.UrlEncoded) ? 1
-                    : FormBody.Is(type.Name, FormBody.Multipart) && !FormBody.NeedsFile(root, type.Value) ? 2 : 3))
+                    : !FormBody.IsForm(type.Name) || FormBody.NeedsFile(root, type.Value) ? 3
+                    : FormBody.Is(type.Name, FormBody.UrlEncoded) ? 1 : 2))
                 .Where(type => type.Rank < 3).OrderBy(type => type.Rank).Select(type => type.Type).FirstOrDefault()
             : null;
         if (media is not { } chosen)

@@ -73,6 +73,9 @@ public static partial class SpecDocument
             issues.Add(new(severity, Location(error.Pointer), error.Message));
         }
 
+        if (result.Diagnostic!.SpecificationVersion == OpenApiSpecVersion.OpenApi2_0)
+            RequireSwaggerForms(result.Document);
+
         var targetVersion = result.Diagnostic!.SpecificationVersion == OpenApiSpecVersion.OpenApi3_1
             ? OpenApiSpecVersion.OpenApi3_1 : OpenApiSpecVersion.OpenApi3_0;
         var document = JsonDocument.Parse(
@@ -110,6 +113,16 @@ public static partial class SpecDocument
             info.ValueKind == JsonValueKind.Object && info.TryGetProperty("version", out var label) ? label.GetString() : null,
             document,
             endpoints), issues);
+    }
+
+    // Swagger 2.0 marks each form field as required, not the body. The library keeps that on the converted schema only, and
+    // an optional body is never reported as missing or unsendable.
+    private static void RequireSwaggerForms(OpenApiDocument document)
+    {
+        foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations?.Values.AsEnumerable() ?? []))
+            if (operation.RequestBody is OpenApiRequestBody { Content: { } content } body
+                && content.Any(type => FormBody.IsForm(type.Key) && type.Value.Schema?.Required is { Count: > 0 }))
+                body.Required = true;
     }
 
     // The YAML reader recurses once per nesting level, so a deep document overflows the stack and ends the process, and it

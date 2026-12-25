@@ -791,7 +791,7 @@ public sealed class RunExecutor(
         var (body, contentType) = (jsonBody, filled.ContentType);
         var form = filled.Body is not null && FormBody.IsForm(filled.ContentType!);
         if (form)
-            (body, contentType) = FormBody.Encode(filled.ContentType!, filled.Body!.Value);
+            (body, contentType) = FormBody.Encode(filled.ContentType!, filled.Body!.Value, root, filled.BodyInput!.Schema);
 
         var suffix = query.Count > 0 ? $"{path}?{string.Join('&', query)}" : path;
         if (TargetClient.Combine(context.Config.Target.BaseUrl, suffix) is not { } url)

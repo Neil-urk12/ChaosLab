@@ -357,6 +357,60 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task A_swagger_2_form_is_required_when_one_of_its_fields_is()
+    {
+        const string swagger = """
+            swagger: "2.0"
+            info: {title: Forms, version: "1.0"}
+            parameters:
+              Shared: {name: code, in: formData, type: string, required: true}
+            paths:
+              /login:
+                post:
+                  consumes: [application/x-www-form-urlencoded]
+                  parameters: [{name: username, in: formData, type: string, required: true}]
+                  responses: {"200": {description: ok}}
+              /shared:
+                post:
+                  consumes: [application/x-www-form-urlencoded]
+                  parameters: [{$ref: "#/parameters/Shared"}]
+                  responses: {"200": {description: ok}}
+              /upload:
+                post:
+                  consumes: [multipart/form-data]
+                  parameters: [{name: file, in: formData, type: file, required: true}]
+                  responses: {"200": {description: ok}}
+              /optional:
+                post:
+                  consumes: [multipart/form-data]
+                  parameters: [{name: file, in: formData, type: file}, {name: note, in: formData, type: string}]
+                  responses: {"200": {description: ok}}
+              /json:
+                post:
+                  consumes: [application/json]
+                  parameters: [{name: body, in: body, schema: {type: object, required: [name], properties: {name: {type: string}}}}]
+                  responses: {"200": {description: ok}}
+            """;
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+        var import = await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content = swagger });
+        var warnings = (await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues.Select(w => w.Message).ToList();
+        Assert.Contains(warnings, m => m.StartsWith("POST /login can't be run yet"));
+        Assert.Contains(warnings, m => m.StartsWith("POST /upload can't be run: "));
+
+        var missing = (await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!.Endpoints
+            .ToDictionary(e => e.Path, e => string.Join(", ", e.Missing));
+        Assert.Equal(TestValues.BodyLabel, missing["/login"]);
+        Assert.Equal(TestValues.BodyLabel, missing["/shared"]);
+        Assert.Equal(TestValues.UnsendableBodyLabel, missing["/upload"]);
+        // Nothing in the form is required, and a JSON body says itself whether it is.
+        Assert.Equal("", missing["/optional"]);
+        Assert.Equal("", missing["/json"]);
+    }
+
+    [Fact]
     public async Task Form_bodies_take_test_values_unless_a_file_is_required()
     {
         const string forms = """
@@ -365,6 +419,8 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
             components:
               schemas:
                 Upload: {type: object, required: [file], properties: {file: {type: string, contentMediaType: application/octet-stream}}}
+                Optional: {type: object, properties: {file: {type: string, format: binary}}}
+                Loop: {allOf: [{$ref: "#/components/schemas/Loop"}, {$ref: "#/components/schemas/Loop"}], anyOf: [{$ref: "#/components/schemas/Loop"}, {type: object}]}
             paths:
               /login:
                 post:
@@ -390,6 +446,42 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
                 post:
                   requestBody: {required: true, content: {multipart/form-data: {schema: {allOf: [{type: object, required: [files], properties: {files: {type: array, items: {type: string, format: binary}}}}]}}}}
                   responses: {"200": {description: ok}}
+              /upload-either-form:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {$ref: "#/components/schemas/Upload"}}, application/x-www-form-urlencoded: {schema: {$ref: "#/components/schemas/Upload"}}}}
+                  responses: {"200": {description: ok}}
+              /upload-required-in-another-part:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {allOf: [{$ref: "#/components/schemas/Optional"}, {required: [file]}]}}}}
+                  responses: {"200": {description: ok}}
+              /upload-required-beside-parts:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, required: [file], allOf: [{$ref: "#/components/schemas/Optional"}]}}}}
+                  responses: {"200": {description: ok}}
+              /upload-in-every-option:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {oneOf: [{$ref: "#/components/schemas/Upload"}, {type: object, required: [scan], properties: {scan: {type: string, format: binary}}}]}}}}
+                  responses: {"200": {description: ok}}
+              /upload-required-beside-options:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, properties: {file: {type: string, format: binary}}, anyOf: [{required: [file]}]}}}}
+                  responses: {"200": {description: ok}}
+              /file-or-url:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {oneOf: [{$ref: "#/components/schemas/Upload"}, {type: object, required: [url], properties: {url: {type: string}}}]}}}}
+                  responses: {"200": {description: ok}}
+              /optional-part:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {allOf: [{$ref: "#/components/schemas/Optional"}]}}}}
+                  responses: {"200": {description: ok}}
+              /text:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, required: [note], properties: {note: {type: string, contentMediaType: text/plain}}}}}}
+                  responses: {"200": {description: ok}}
+              /loop:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {$ref: "#/components/schemas/Loop"}}}}
+                  responses: {"200": {description: ok}}
             """;
         await using var database = await postgres.CreateDatabaseAsync();
         await using var factory = new BackendFactory(database);
@@ -407,7 +499,9 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         // An example that isn't an object of fields can't be encoded.
         Assert.False(endpoints["/text-example"].Body!.HasExample);
         Assert.Equal([TestValues.BodyLabel], endpoints["/text-example"].Missing);
-        Assert.All(new[] { "/upload", "/uploads" }, path => Assert.Equal([TestValues.UnsendableBodyLabel], endpoints[path].Missing));
+        // A required file is found whichever form type, allOf part or option asks for it.
+        Assert.All(endpoints.Values.Where(e => e.Path.StartsWith("/upload")), e => Assert.Equal((e.Path, TestValues.UnsendableBodyLabel), (e.Path, Assert.Single(e.Missing))));
+        Assert.All(new[] { "/file-or-url", "/optional-part", "/text", "/loop" }, path => Assert.Equal((path, TestValues.BodyLabel), (path, Assert.Single(endpoints[path].Missing))));
 
         async Task<HttpStatusCode> Save(object body) =>
             (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{endpoints["/login"].Id}/test-values", new { body })).StatusCode;

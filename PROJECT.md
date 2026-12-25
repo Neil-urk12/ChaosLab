@@ -860,7 +860,7 @@ Decisions made on 24 December 2026:
 
 | Topic | Decision |
 |---|---|
-| Form bodies (NEI-112) | A form's test value or spec example is a JSON object of its fields, encoded only when the request is built, so saved values, snapshots, schema drafts and read-back templates work as they do for JSON. JSON is preferred when the spec offers both, then `application/x-www-form-urlencoded`, then `multipart/form-data`. A null field is left out, an array repeats its field, and an object is sent as JSON; the spec's `encoding` is not read. A multipart body with a required file, and any other format, still can't be sent, and the import, the specification page and the New Run page say so. |
+| Form bodies (NEI-112) | A form's test value or spec example is a JSON object of its fields, encoded only when the request is built, so saved values, snapshots, schema drafts and read-back templates work as they do for JSON. JSON is preferred when the spec offers both, then `application/x-www-form-urlencoded`, then `multipart/form-data`. A null field is left out, an array repeats its field, and an object is sent as JSON; the spec's `encoding` is not read. An optional file field is left out, even when the value names one. A Swagger 2.0 form is required when one of its fields is, since 2.0 has no flag for the form itself. A form with a required file, and any other format, still can't be sent, and the import, the specification page and the New Run page say so. |
 
 ---
 
