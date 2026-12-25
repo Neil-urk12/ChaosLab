@@ -94,7 +94,7 @@ public static class FormBody
     }
 
     // The schema and, at any depth, the parts of its allOf. Each $ref counts once, since a repeat adds nothing.
-    private static List<JsonElement> Parts(JsonElement root, JsonElement raw, int depth)
+    internal static List<JsonElement> Parts(JsonElement root, JsonElement raw, int depth)
     {
         var parts = new List<JsonElement>();
         var references = new HashSet<string>();
@@ -114,7 +114,7 @@ public static class FormBody
     }
 
     // The options of the schema's anyOf and of its oneOf. null is no option, since a null field is left out.
-    private static IEnumerable<List<JsonElement>> Choices(JsonElement schema) =>
+    internal static IEnumerable<List<JsonElement>> Choices(JsonElement schema) =>
         new[] { "anyOf", "oneOf" }
             .Select(keyword => Items(schema, keyword).Where(option => option.ValueKind == JsonValueKind.Object
                 && !(option.TryGetProperty("type", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "null")).ToList())
@@ -132,7 +132,7 @@ public static class FormBody
             // A choice needs a file only when nothing else can be sent.
             || Choices(schema).Any(options => options.All(option => IsFile(root, option, depth + 1))));
 
-    private static IEnumerable<JsonElement> Items(JsonElement schema, string property) =>
+    internal static IEnumerable<JsonElement> Items(JsonElement schema, string property) =>
         schema.TryGetProperty(property, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
 
     private static string Text(JsonElement value) =>

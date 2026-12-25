@@ -41,6 +41,13 @@ by date.
   named each endpoint, how many of its selected scenarios would fail, and why. Before, only
   the specification page said so, and the run ended Partially completed with no score.
 
+- Required values were read from the `examples` lists that OpenAPI 3.1 puts in schemas, which
+  is where FastAPI writes `Path(examples=[7])` and `Body(examples=[...])`. A body with no
+  example of its own was built from its required properties when the spec had an example,
+  default or enum value for each, in OpenAPI 3.0 too. One property without left the body to
+  be entered by hand, as before. An optional body with such values was now sent as well.
+  "Draft from schema" read the same lists.
+
 - A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
   demo API's spec, saved its target and token, generated and ran scenarios, then read
   the findings and downloaded the PDF report. Ten users then read the project's pages

@@ -51,6 +51,19 @@ describe('draftFromSchema', () => {
 		expect(draftFromSchema({ type: 'array', minItems: 1, items: { type: 'integer' } })).toEqual([0]);
 	});
 
+	it('uses the first of the examples OpenAPI 3.1 lists, also beside a $ref', () => {
+		const schemas = {
+			City: { type: 'string', examples: ['Cebu', 'Danao'] },
+			Address: { type: 'object', required: ['city'], properties: { city: { $ref: '#/components/schemas/City' } } }
+		};
+		const address = { $ref: '#/components/schemas/Address' };
+		expect(draftFromSchema(address, schemas)).toEqual({ city: 'Cebu' });
+		expect(draftFromSchema({ ...address, examples: [{ city: 'Liloan' }] }, schemas)).toEqual({ city: 'Liloan' });
+		expect(draftFromSchema({ type: 'string', example: 'a', examples: ['b'] })).toBe('a');
+		expect(draftFromSchema({ type: 'string', examples: ['b'], enum: ['c'], default: 'd' })).toBe('b');
+		expect(draftFromSchema({ type: 'string', examples: [] })).toBe('string');
+	});
+
 	it('stops at a schema that refers to itself and at refs it cannot resolve', () => {
 		const schemas = {
 			Node: { type: 'object', required: ['child'], properties: { child: { $ref: '#/components/schemas/Node' } } }
