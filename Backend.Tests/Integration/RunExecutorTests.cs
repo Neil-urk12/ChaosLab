@@ -823,6 +823,25 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Examples_that_FastAPI_writes_are_sent()
+    {
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: ApiSpecEndpointTests.FastApi);
+        await CreateRunAsync(client, projectId, scenarios.Where(s => s.Type == ScenarioType.TimeoutDrop).Select(s => s.Id).ToList());
+
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        Assert.True(await executor.TickAsync(CancellationToken.None));
+
+        // The dropped requests may arrive without their body.
+        Assert.Equal(["/v1/notes {\"text\":\"hello\"}", "/v1/orders/7 {\"item\":\"keyboard\",\"quantity\":2}"],
+            received.Where(r => r.Body.Length > 0).Select(r => $"{r.Path} {string.Concat(r.Body.Where(c => !char.IsWhiteSpace(c)))}").Distinct().Order());
+    }
+
+    [Fact]
     public async Task Saved_test_values_fill_what_the_spec_lacks_and_the_run_keeps_its_snapshot()
     {
         const string spec = """
