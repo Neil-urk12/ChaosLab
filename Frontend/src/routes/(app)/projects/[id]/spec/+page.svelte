@@ -579,7 +579,7 @@
 										{#each endpoint.inputs as input (input.key)}
 											<div class="grid items-center gap-2 sm:grid-cols-[14rem_1fr]">
 												<label for="value-{endpoint.id}-{input.key}" class="font-mono text-xs text-slate-300">
-													{input.name} <span class="text-slate-500">({input.in})</span>
+													{input.name} <span class="text-slate-500">({input.in}{input.required ? '' : ', optional'})</span>
 												</label>
 												{#if input.generated}
 													<span class="text-xs text-slate-500">ChaosLab sends a new key on every request.</span>
@@ -589,7 +589,7 @@
 														bind:value={values[input.key]}
 														readonly={!canEdit}
 														maxlength="2048"
-														placeholder={input.example ? `Spec example: ${input.example}` : 'No example in the spec'}
+														placeholder={`${input.required ? '' : 'Empty: not sent. '}${input.example ? `Spec example: ${input.example}` : 'No example in the spec'}`}
 														class="auth-input h-9 font-mono text-xs"
 													/>
 												{/if}

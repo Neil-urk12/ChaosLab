@@ -28,7 +28,7 @@ public static class GetSpec
     public sealed record SecurityScheme(string Name, string Type, bool Global);
 
     // Security lists the scheme names that apply (empty means the operation is public). Inputs and Body are what the
-    // runner must fill, Saved the saved test values, and Missing what it still can't fill (TestValues).
+    // runner can fill, Saved the saved test values, and Missing what it still can't fill (TestValues).
     public sealed record EndpointRow(
         Guid Id, string HttpMethod, string Path, string? OperationId, string? Tag, List<string> Security,
         string? RequestBody, List<string> Responses, int ScenarioCount, EndpointTesting Testing, string? Change,
