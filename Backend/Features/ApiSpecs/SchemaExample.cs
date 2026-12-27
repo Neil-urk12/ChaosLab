@@ -13,6 +13,8 @@ public sealed class SchemaExample
     // An example can sit as deep in the document as the document may go, and the composed value puts it deeper.
     private static readonly JsonSerializerOptions Deep = new() { MaxDepth = SpecDocument.MaxDepth + MaxDepth + 1 };
 
+    private static readonly JsonElement Any = JsonSerializer.SerializeToElement(new { });
+
     private readonly JsonElement root;
 
     // What a composed value may still take, in schemas visited and characters copied. A few schemas that each use the next
@@ -21,72 +23,182 @@ public sealed class SchemaExample
 
     private SchemaExample(JsonElement root) => this.root = root;
 
-    public static JsonElement? Of(JsonElement root, JsonElement schema) => new SchemaExample(root).Value(schema, 0);
-
-    private JsonElement? Value(JsonElement schema, int depth)
+    // One of the schemas that together describe a value. Given is the value it gives itself. Cover is the value given by a
+    // schema built on this one, which already stands for it. Subtypes are the $refs of the schemas built on it, outermost first.
+    private sealed record Part(JsonElement Schema, JsonElement? Given = null, JsonElement? Cover = null, string[]? Subtypes = null)
     {
-        if (depth > MaxDepth || --budget < 0 || schema.ValueKind != JsonValueKind.Object)
-            return null;
-        // OpenAPI 3.1 allows these beside a $ref, where they are about this use of the schema, so they come first.
-        if (Given(schema) is { } given)
-            return given;
-        if (schema.TryGetProperty("$ref", out _))
-            return TestValues.Deref(root, schema) is { } target ? Value(target, depth + 1) : null;
+        public bool HasValue => Given is { ValueKind: not JsonValueKind.Null };
 
-        var parts = FormBody.Parts(root, schema, 0);
-        var choices = parts.SelectMany(FormBody.Choices).ToList();
-        // A single option beside null is how 3.1 writes an optional value. Between several, nothing in the spec decides.
-        if (choices.Count > 0)
-            return parts.Count == 1 && choices is [[var only]] && !schema.TryGetProperty("properties", out _) ? Value(only, depth + 1) : null;
-        if (schema.TryGetProperty("items", out var items))
-            return !(schema.TryGetProperty("minItems", out var least) && least.TryGetInt32(out var count) && count > 1)
+        // Whether it adds anything to the value, unlike a description around a $ref.
+        public bool Matters => HasValue || FormBody.Items(Schema, "required").Any()
+            || new[] { "properties", "items", "minItems", "enum", "const" }.Any(keyword => Schema.TryGetProperty(keyword, out _));
+    }
+
+    public static JsonElement? Of(JsonElement root, JsonElement schema) => new SchemaExample(root).Value([new(schema)], 0);
+
+    // sources: every schema for the same value, most specific first.
+    private JsonElement? Value(IEnumerable<Part> sources, int depth)
+    {
+        if (depth > MaxDepth)
+            return null;
+        var (parts, complete) = Parts(sources);
+        if (!complete)
+            return null;
+        var open = parts.Where(part => part.Cover is null).ToList();
+        var matters = open.Where(part => part.Matters).ToList();
+        if (matters.Count == 0)
+            return open.Select(part => part.Given).FirstOrDefault(given => given is not null);
+        if (matters is [{ Given: not null } only])
+            return only.Given;
+
+        if (matters.Find(part => part.HasValue)?.Given is { ValueKind: not JsonValueKind.Object })
+            return matters.SelectMany(part => Values(part.Schema).Prepend(part.Given ?? default)
+                    .Where(value => value.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
+                        && matters.All(other => ReferenceEquals(other, part) || Allows(other.Schema, value))))
+                .Cast<JsonElement?>().FirstOrDefault();
+
+        var items = matters.Where(part => part.Schema.TryGetProperty("items", out _)).Select(part => new Part(part.Schema.GetProperty("items"))).ToList();
+        if (items.Count > 0)
+            return !matters.Any(part => part.Schema.TryGetProperty("minItems", out var least) && least.TryGetInt32(out var count) && count > 1)
                 && Value(items, depth + 1) is { } item && Take(item) ? JsonSerializer.SerializeToElement(new[] { item }, Deep) : null;
         return Compose(parts, depth);
     }
 
-    // parts: the schema and the parts of its allOf, where a property may be required in one and declared in another.
-    private JsonElement? Compose(List<JsonElement> parts, int depth)
+    // An object from the examples of its parts and its required properties. A property may be required in one part and declared
+    // in others, and all its declarations count.
+    private JsonElement? Compose(List<Part> parts, int depth)
     {
-        var fields = new Dictionary<string, JsonElement>();
-        foreach (var part in parts.Skip(1))
+        // Bases first, which is the order people write the fields in.
+        var bases = Enumerable.Reverse(parts).ToList();
+        var required = bases.SelectMany(part => FormBody.Items(part.Schema, "required"))
+            .Where(name => name.ValueKind == JsonValueKind.String).Select(name => name.GetString()!).Distinct().ToList();
+        var names = bases.Where(part => part.Cover is null).SelectMany(part => Fields(part.Given)).Select(field => field.Name)
+            .Concat(required).Distinct().ToList();
+
+        var needed = required.ToHashSet();
+        var sources = names.ToDictionary(name => name, _ => new List<Part>());
+        var declared = names.ToDictionary(name => name, _ => new List<Part>());
+        foreach (var part in parts)
         {
-            if (Given(part) is not { } given)
-                continue;
-            if (!Take(given))
-                return null;
-            // allOf around a single $ref is how 3.0 adds a description to it, also for a text or number.
-            if (given.ValueKind != JsonValueKind.Object)
-                return given;
-            foreach (var field in given.EnumerateObject())
-                fields[field.Name] = field.Value;
+            // A subtype that says which value it takes is more specific than its name.
+            if (Discriminator(part) is var (property, subtype) && sources.TryGetValue(property, out var typed)
+                && !Parts(typed).Parts.Any(own => own.HasValue || own.Schema.TryGetProperty("const", out _)))
+                typed.Add(new(subtype));
+            foreach (var field in Fields(part.Given))
+                if (!Has(part.Cover, field.Name) && sources.TryGetValue(field.Name, out var given))
+                    given.Add(new(Any, field.Value));
+            foreach (var field in part.Schema.TryGetProperty("properties", out var properties) ? Fields(properties) : [])
+            {
+                if (!sources.TryGetValue(field.Name, out var schemas))
+                    continue;
+                declared[field.Name].Add(new(field.Value));
+                if (!Has(part.Cover, field.Name) && !Has(part.Given, field.Name))
+                    schemas.Add(new(field.Value));
+            }
         }
 
-        foreach (var required in parts.SelectMany(part => FormBody.Items(part, "required")))
+        var fields = new Dictionary<string, JsonElement>();
+        foreach (var name in names)
         {
-            if (required.ValueKind != JsonValueKind.String || required.GetString() is not { } name || fields.ContainsKey(name))
-                continue;
-            var declared = parts.Where(part => part.TryGetProperty("properties", out var properties)
-                    && properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty(name, out _))
-                .Select(part => part.GetProperty("properties").GetProperty(name)).ToList();
             // A read-only property is required in responses only.
-            if (declared.Any(property => IsReadOnly(property) || TestValues.Deref(root, property) is { } target && IsReadOnly(target)))
+            if (Parts(declared[name]).Parts.Any(part => part.Schema.TryGetProperty("readOnly", out var flag) && flag.ValueKind == JsonValueKind.True))
                 continue;
-            JsonElement? value = null;
-            foreach (var property in declared)
-                value ??= Value(property, depth + 1);
-            if (value is not { } found || !Take(found))
+            if (Value(sources[name], depth + 1) is { } value && Take(value))
+                fields[name] = value;
+            else if (budget < 0 || needed.Contains(name))
                 return null;
-            fields[name] = found;
         }
         return fields.Count > 0 ? JsonSerializer.SerializeToElement(fields, Deep) : null;
     }
 
+    // The schemas and what they are built on: a $ref's target, the parts of an allOf, and a single option beside null, which is
+    // how 3.1 writes an optional value. What a schema says itself comes before what it refers to, and a later part before an
+    // earlier one. Not complete when a part can't be read, or when nothing in the spec decides between several options.
+    private (List<Part> Parts, bool Complete) Parts(IEnumerable<Part> sources)
+    {
+        var parts = new List<Part>();
+        var seen = new HashSet<(string, bool)>();
+        var complete = true;
+        foreach (var source in sources)
+        {
+            if (source.Given is null)
+                Add(source.Schema, null, [], null, 0);
+            else
+                parts.Add(source);
+        }
+        return (parts, complete && budget >= 0);
+
+        // name: the $ref this schema, or the one it is written in, was reached by.
+        void Add(JsonElement schema, JsonElement? cover, string[] subtypes, string? name, int level)
+        {
+            if (schema.ValueKind != JsonValueKind.Object)
+                return;
+            var reference = schema.TryGetProperty("$ref", out var to) ? to.ToString() : null;
+            // Each $ref counts once, since a repeat adds nothing.
+            if (reference is not null && !seen.Add((reference, cover is not null)))
+                return;
+            if (level > MaxDepth || --budget < 0)
+            {
+                complete = false;
+                return;
+            }
+
+            // Beside a $ref, null only says that the value may be left out.
+            var given = Values(schema).Where(value => reference is null || value.ValueKind != JsonValueKind.Null)
+                .Cast<JsonElement?>().FirstOrDefault();
+            parts.Add(new(schema, given, cover, subtypes));
+            cover ??= given;
+
+            var choices = FormBody.Choices(schema).ToList();
+            var bases = FormBody.Items(schema, "allOf").Concat(choices.Where(options => options.Count == 1).Select(options => options[0]))
+                .Reverse().ToLookup(part => part.ValueKind == JsonValueKind.Object && part.TryGetProperty("$ref", out _));
+            foreach (var part in bases[false])
+                Add(part, cover, subtypes, name, level + 1);
+            var target = reference is null ? null : SpecDocument.Resolve(root, reference);
+            if (target is { } found)
+                Add(found, cover, subtypes, reference, level + 1);
+            foreach (var part in bases[true])
+                Add(part, cover, name is null ? subtypes : [.. subtypes, name], null, level + 1);
+            if (cover is null && (choices.Any(options => options.Count > 1) || (reference is not null && target is null)))
+                complete = false;
+        }
+    }
+
+    // The value that tells a base schema's subtypes apart is the subtype's name in the mapping, or else the schema's own name.
+    private static (string Property, JsonElement Schema)? Discriminator(Part part)
+    {
+        if (part.Subtypes is not { Length: > 0 } subtypes || !part.Schema.TryGetProperty("discriminator", out var discriminator)
+            || discriminator.ValueKind != JsonValueKind.Object || !discriminator.TryGetProperty("propertyName", out var property)
+            || property.ValueKind != JsonValueKind.String)
+            return null;
+        var mapping = discriminator.TryGetProperty("mapping", out var list) ? Fields(list).ToList() : [];
+        var name = subtypes.SelectMany(subtype => mapping.Where(entry => Name(entry.Value.ToString()) == Name(subtype)))
+            .Select(entry => entry.Name).FirstOrDefault() ?? Name(subtypes[0]);
+        return (property.GetString()!, JsonSerializer.SerializeToElement(new { example = name, @const = name }));
+
+        static string Name(string reference) => reference[(reference.LastIndexOf('/') + 1)..];
+    }
+
     private bool Take(JsonElement value) => (budget -= value.GetRawText().Length) >= 0;
 
-    private static JsonElement? Given(JsonElement schema) =>
-        schema.TryGetProperty("example", out var value) || schema.TryGetProperty("default", out value) ? value
-        : FormBody.Items(schema, "examples").Concat(FormBody.Items(schema, "enum")).Cast<JsonElement?>().FirstOrDefault();
+    private static IEnumerable<JsonElement> Values(JsonElement schema)
+    {
+        if (schema.TryGetProperty("example", out var value))
+            yield return value;
+        if (schema.TryGetProperty("default", out value))
+            yield return value;
+        foreach (var listed in FormBody.Items(schema, "examples").Concat(FormBody.Items(schema, "enum")))
+            yield return listed;
+    }
 
-    private static bool IsReadOnly(JsonElement schema) =>
-        schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("readOnly", out var flag) && flag.ValueKind == JsonValueKind.True;
+    private bool Allows(JsonElement schema, JsonElement value) =>
+        (!schema.TryGetProperty("enum", out var list) || list.ValueKind != JsonValueKind.Array
+            || list.EnumerateArray().Any(item => --budget >= 0 && JsonElement.DeepEquals(item, value)))
+        && (!schema.TryGetProperty("const", out var only) || JsonElement.DeepEquals(only, value));
+
+    private static IEnumerable<JsonProperty> Fields(JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Object } found ? found.EnumerateObject() : [];
+
+    private static bool Has(JsonElement? value, string name) =>
+        value is { ValueKind: JsonValueKind.Object } found && found.TryGetProperty(name, out _);
 }

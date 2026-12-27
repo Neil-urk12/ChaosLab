@@ -93,8 +93,9 @@ public static class FormBody
         return options.Count > 0 ? options.All(file => file) : null;
     }
 
-    // The schema and, at any depth, the parts of its allOf. Each $ref counts once, since a repeat adds nothing.
-    internal static List<JsonElement> Parts(JsonElement root, JsonElement raw, int depth)
+    // The schema and, at any depth, the parts of its allOf and the targets of its $refs, whose own keywords count too in
+    // OpenAPI 3.1. Each $ref counts once, since a repeat adds nothing.
+    private static List<JsonElement> Parts(JsonElement root, JsonElement raw, int depth)
     {
         var parts = new List<JsonElement>();
         var references = new HashSet<string>();
@@ -103,12 +104,17 @@ public static class FormBody
 
         void Add(JsonElement element, int level)
         {
-            if (level > MaxSchemaDepth || element.ValueKind != JsonValueKind.Object
-                || (element.TryGetProperty("$ref", out var reference) && !references.Add(reference.ToString()))
-                || TestValues.Deref(root, element) is not { ValueKind: JsonValueKind.Object } schema)
+            if (level > MaxSchemaDepth || element.ValueKind != JsonValueKind.Object)
                 return;
-            parts.Add(schema);
-            foreach (var part in Items(schema, "allOf"))
+            if (element.TryGetProperty("$ref", out var reference))
+            {
+                if (!references.Add(reference.ToString()))
+                    return;
+                if (TestValues.Deref(root, element) is { } target)
+                    Add(target, level);
+            }
+            parts.Add(element);
+            foreach (var part in Items(element, "allOf"))
                 Add(part, level + 1);
         }
     }

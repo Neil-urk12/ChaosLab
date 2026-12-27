@@ -13,6 +13,17 @@ public sealed class SchemaExampleTests
             Named: {type: object, required: [name], properties: {name: {type: string}}, examples: [{name: first}, {name: second}]}
             Bare: {type: object, required: [name], properties: {name: {type: string}}}
             Alias: {$ref: "#/components/schemas/Address"}
+            Payment: {type: object, required: [method, amount], properties: {method: {type: string}, amount: {type: number}}, example: {method: cash, amount: 1}}
+            CardPayment: {allOf: [{$ref: "#/components/schemas/Payment"}, {type: object, required: [last4], properties: {last4: {type: string}}}], example: {method: card, amount: 50, last4: "4242"}}
+            Animal: {type: object, required: [kind], properties: {kind: {type: string, enum: [cat, dog]}}}
+            Dog: {allOf: [{$ref: "#/components/schemas/Animal"}, {type: object, required: [name], properties: {kind: {type: string, enum: [dog]}, name: {type: string, examples: [Rex]}}}]}
+            Vehicle: {type: object, required: [type], properties: {type: {type: string, enum: [car, van]}}, discriminator: {propertyName: type, mapping: {car: "#/components/schemas/Car", van: "#/components/schemas/Van"}}}
+            Van: {allOf: [{$ref: "#/components/schemas/Vehicle"}, {type: object, required: [seats], properties: {seats: {type: integer, examples: [12]}}}]}
+            Truck: {allOf: [{$ref: "#/components/schemas/Vehicle"}, {type: object}]}
+            VanAlias: {$ref: "#/components/schemas/Van"}
+            Event: {allOf: [{$ref: "#/components/schemas/Address"}, {type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}]}
+            Party: {allOf: [{$ref: "#/components/schemas/Event"}]}
+            BareAlias: {$ref: "#/components/schemas/Bare"}
             Node: {type: object, required: [child], properties: {child: {$ref: "#/components/schemas/Node"}}}
         """;
 
@@ -67,6 +78,24 @@ public sealed class SchemaExampleTests
     [InlineData("""{type: object, required: [status], properties: {status: {allOf: [{$ref: "#/components/schemas/Status"}]}}}""", """{"status":"open"}""")]
     // The server sets a read-only property.
     [InlineData("""{type: object, required: [id, a], properties: {id: {type: integer, readOnly: true}, a: {type: integer, examples: [1]}}}""", """{"a":1}""")]
+    // A subtype's own example or value comes before its base's, and a value must suit both.
+    [InlineData("""{description: By card, allOf: [{$ref: "#/components/schemas/CardPayment"}]}""", """{"method":"card","amount":50,"last4":"4242"}""")]
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/CardPayment"}, {type: object, required: [size], properties: {size: {type: integer, examples: [3]}}}]}""",
+        """{"method":"card","amount":50,"last4":"4242","size":3}""")]
+    [InlineData("""{$ref: "#/components/schemas/Dog"}""", """{"kind":"dog","name":"Rex"}""")]
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/Animal"}, {properties: {kind: {const: dog}}}]}""", """{"kind":"dog"}""")]
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/Payment"}, {properties: {method: {type: string, examples: [card]}}}]}""", """{"method":"card","amount":1}""")]
+    // The discriminator says which value a subtype takes: its name in the mapping, or else the schema's.
+    [InlineData("""{$ref: "#/components/schemas/Van"}""", """{"type":"van","seats":12}""")]
+    [InlineData("""{$ref: "#/components/schemas/VanAlias"}""", """{"type":"van","seats":12}""")]
+    [InlineData("""{$ref: "#/components/schemas/Party"}""", """{"city":"Cebu","kind":"Party"}""")]
+    // Behind a $ref to a $ref.
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/Alias"}, {type: object, required: [size], properties: {size: {type: integer, examples: [3]}}}]}""",
+        """{"city":"Cebu","size":3}""")]
+    // What stands beside a $ref counts, but a null there doesn't hide the schema's own example.
+    [InlineData("""{$ref: "#/components/schemas/Address", required: [zip]}""", """{"city":"Cebu","zip":"6000"}""")]
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/Named", examples: [{name: here}]}]}""", """{"name":"here"}""")]
+    [InlineData("""{$ref: "#/components/schemas/Named", default: null}""", """{"name":"first"}""")]
     public async Task Fills_a_body_from_the_values_in_its_schema(string schema, string expected)
     {
         var filled = await FillAsync(schema);
@@ -83,6 +112,15 @@ public sealed class SchemaExampleTests
     [InlineData("""{type: array, items: {$ref: "#/components/schemas/Bare"}}""")]
     [InlineData("""{type: array, minItems: 2, items: {$ref: "#/components/schemas/Address"}}""")]
     [InlineData("""{$ref: "#/components/schemas/Node"}""")]
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/BareAlias"}, {type: object, required: [size], properties: {size: {type: integer, examples: [3]}}}]}""")]
+    [InlineData("""{$ref: "#/components/schemas/Address", required: [street], properties: {street: {type: string}}}""")]
+    [InlineData("""{$ref: "#/components/schemas/Bare", default: null}""")]
+    // Part of the schema is in another file.
+    [InlineData("""{allOf: [{$ref: "shared.yaml#/components/schemas/Base"}, {type: object, required: [size], properties: {size: {type: integer, examples: [3]}}}]}""")]
+    // No value suits both the base and the subtype, or the subtype has no value of its own.
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/Animal"}, {properties: {kind: {const: bird}}}]}""")]
+    [InlineData("""{$ref: "#/components/schemas/Truck"}""")]
+    [InlineData("""{$ref: "#/components/schemas/Event"}""")]
     // Nothing is required, and nothing says which option to send.
     [InlineData("""{type: object, properties: {a: {type: string, examples: [x]}}}""")]
     [InlineData("""{type: object, examples: []}""")]
@@ -109,10 +147,11 @@ public sealed class SchemaExampleTests
         var filled = await FillAsync("{type: object, example: {a: 1}}", parameters: """
             [{name: page, in: query, required: true, schema: {type: integer, examples: [7, 8]}},
              {name: city, in: query, required: true, schema: {$ref: "#/components/schemas/City", examples: [Danao]}},
+             {name: status, in: query, required: true, schema: {$ref: "#/components/schemas/Status", default: null}},
              {name: X-Tenant, in: header, required: true, schema: {anyOf: [{type: string}, {type: "null"}], examples: [demo]}},
              {name: ids, in: query, required: true, schema: {type: array, items: {type: integer, examples: [1]}}}]
             """.ReplaceLineEndings(""));
-        Assert.Equal(["7", "Danao", "demo"], filled.Parameters.Select(parameter => parameter.Value));
+        Assert.Equal(["7", "Danao", "open", "demo"], filled.Parameters.Select(parameter => parameter.Value));
         // A list has no single text to send.
         Assert.Equal(["query parameter \"ids\""], filled.Missing);
     }

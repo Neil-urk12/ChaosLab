@@ -40,11 +40,15 @@ export function draftFromSchema(schema: unknown, schemas: Record<string, unknown
 
 function draft(schema: Schema | undefined, schemas: Record<string, unknown>, seen: string[]): unknown {
 	if (!schema || typeof schema !== 'object') return null;
-	// Before the $ref: OpenAPI 3.1 allows these beside one, where they are about this use of the schema.
-	if (schema.example !== undefined) return schema.example;
-	if (Array.isArray(schema.examples) && schema.examples.length) return schema.examples[0];
-	if (schema.enum?.length) return schema.enum[0];
-	if (schema.default !== undefined) return schema.default;
+	// Before the $ref: OpenAPI 3.1 allows these beside one, where they are about this use of the schema. A null there only
+	// says that the value may be left out, so the $ref still decides.
+	const given = [
+		schema.example,
+		...(Array.isArray(schema.examples) ? schema.examples : []),
+		...(schema.enum ?? []),
+		schema.default
+	].find((value) => value !== undefined && !(schema.$ref && value === null));
+	if (given !== undefined) return given;
 	if (schema.$ref) {
 		const name = schema.$ref.startsWith('#/components/schemas/') ? schema.$ref.split('/').pop()! : null;
 		// A schema that contains itself stops at null instead of recursing forever.
