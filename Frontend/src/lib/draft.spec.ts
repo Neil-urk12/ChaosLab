@@ -59,6 +59,8 @@ describe('draftFromSchema', () => {
 		const address = { $ref: '#/components/schemas/Address' };
 		expect(draftFromSchema(address, schemas)).toEqual({ city: 'Cebu' });
 		expect(draftFromSchema({ ...address, examples: [{ city: 'Liloan' }] }, schemas)).toEqual({ city: 'Liloan' });
+		expect(draftFromSchema({ ...address, default: null }, schemas)).toEqual({ city: 'Cebu' });
+		expect(draftFromSchema({ type: ['string', 'null'], default: null })).toBeNull();
 		expect(draftFromSchema({ type: 'string', example: 'a', examples: ['b'] })).toBe('a');
 		expect(draftFromSchema({ type: 'string', examples: ['b'], enum: ['c'], default: 'd' })).toBe('b');
 		expect(draftFromSchema({ type: 'string', examples: [] })).toBe('string');

@@ -459,6 +459,7 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
             components:
               schemas:
                 Upload: {type: object, required: [file], properties: {file: {type: string, contentMediaType: application/octet-stream}}}
+                UploadAlias: {$ref: "#/components/schemas/Upload"}
                 Optional: {type: object, properties: {file: {type: string, format: binary}}}
                 Loop: {allOf: [{$ref: "#/components/schemas/Loop"}, {$ref: "#/components/schemas/Loop"}], anyOf: [{$ref: "#/components/schemas/Loop"}, {type: object}]}
             paths:
@@ -497,6 +498,10 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
               /upload-required-beside-parts:
                 post:
                   requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, required: [file], allOf: [{$ref: "#/components/schemas/Optional"}]}}}}
+                  responses: {"200": {description: ok}}
+              /upload-behind-an-alias:
+                post:
+                  requestBody: {required: true, content: {multipart/form-data: {schema: {allOf: [{$ref: "#/components/schemas/UploadAlias"}, {type: object, required: [name], properties: {name: {type: string, examples: [cv]}}}]}}}}
                   responses: {"200": {description: ok}}
               /upload-in-every-option:
                 post:
