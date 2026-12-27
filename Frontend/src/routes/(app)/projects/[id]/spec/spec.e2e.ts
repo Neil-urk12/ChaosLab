@@ -156,3 +156,37 @@ test('a form body is entered as fields, and an unsendable body is marked', async
 	await page.getByRole('button', { name: 'Save test values' }).click();
 	await expect.poll(() => saved).toEqual([{ parameters: {}, body: { username: 'string' } }]);
 });
+
+test('an optional query parameter is offered, marked as optional, and saved', async ({ page }) => {
+	await mockSpec(page);
+	await page.route(/\/api\/projects\/a\/spec$/, (route) => route.fulfill({
+		json: {
+			id: 's', title: 'Pets', openApiVersion: '3.0.3', filename: 'pets.yaml', sourceType: 'FileUpload', sourceUrl: null,
+			importedAt: '2026-11-30T08:00:00Z', importedBy: 'Maya Chen', securitySchemes: [], changes: null, schemas: null,
+			endpoints: [
+				{
+					...endpoint('pets', 'GET', '/pets'),
+					inputs: [
+						{ key: 'query:limit', in: 'query', name: 'limit', example: '10', generated: false, required: true },
+						{ key: 'query:status', in: 'query', name: 'status', example: 'available', generated: false, required: false }
+					]
+				}
+			]
+		}
+	}));
+	const saved: unknown[] = [];
+	await page.route(/\/spec\/endpoints\/pets\/test-values$/, (route) => {
+		saved.push(route.request().postDataJSON());
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto(`${origin}/projects/a/spec`);
+	await expect(page.getByText("Can't run yet")).toHaveCount(0);
+
+	await page.getByRole('row', { name: /\/pets/ }).getByRole('button', { name: 'Add' }).click();
+	await expect(page.getByLabel('limit (query)')).toHaveAttribute('placeholder', 'Spec example: 10');
+	const status = page.getByLabel('status (query, optional)');
+	await expect(status).toHaveAttribute('placeholder', 'Empty: not sent. Spec example: available');
+	await status.fill('sold');
+	await page.getByRole('button', { name: 'Save test values' }).click();
+	await expect.poll(() => saved).toEqual([{ parameters: { 'query:status': 'sold' }, body: null }]);
+});

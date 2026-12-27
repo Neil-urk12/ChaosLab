@@ -42,7 +42,7 @@ public static class SaveTestValues
         foreach (var (key, value) in request.Parameters ?? [])
         {
             if (!keys.Contains(key))
-                errors[$"parameters.{key}"] = ["This endpoint has no required path, query or header parameter by that name."];
+                errors[$"parameters.{key}"] = ["This endpoint has no path, query or required header parameter by that name."];
             else if (value?.Length > MaxValueLength)
                 errors[$"parameters.{key}"] = [$"A value must be at most {MaxValueLength} characters."];
             else if (!string.IsNullOrEmpty(value))

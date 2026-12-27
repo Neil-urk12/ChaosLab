@@ -324,6 +324,48 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         Assert.Equal(["request body"], cleared.Missing);
     }
 
+    [Fact]
+    public async Task An_optional_query_parameter_can_be_saved_and_is_never_missing()
+    {
+        const string content = """
+            openapi: 3.0.3
+            info: {title: Pets, version: "1.0"}
+            paths:
+              /pets:
+                get:
+                  parameters:
+                    - {name: status, in: query, schema: {type: string, enum: [available, sold]}}
+                    - {name: limit, in: query, required: true, schema: {type: integer, default: 10}}
+                    - {name: X-Trace, in: header, schema: {type: string}}
+                    - {name: session, in: cookie, schema: {type: string}}
+                  responses: {"200": {description: ok}}
+            """;
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+        var import = await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content });
+        Assert.Equal(HttpStatusCode.Created, import.StatusCode);
+        Assert.Empty((await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues);
+        async Task<GetSpec.EndpointRow> Row() =>
+            Assert.Single((await client.GetFromJsonAsync<GetSpec.Response>($"/api/projects/{projectId}/spec", Json))!.Endpoints);
+
+        var row = await Row();
+        Assert.Equal([new("query:status", "query", "status", "available", false, false), new("query:limit", "query", "limit", "10", false, true)], row.Inputs);
+        Assert.Empty(row.Missing);
+
+        async Task<HttpStatusCode> Save(string key, string value) => (await client.PutAsJsonAsync(
+            $"/api/projects/{projectId}/spec/endpoints/{row.Id}/test-values",
+            new { parameters = new Dictionary<string, string> { [key] = value } })).StatusCode;
+        Assert.Equal(HttpStatusCode.BadRequest, await Save("header:X-Trace", "t"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Save("cookie:session", "s"));
+        Assert.Equal(HttpStatusCode.NoContent, await Save("query:status", "sold"));
+        Assert.Equal("sold", (await Row()).Saved!.Value.GetProperty("parameters").GetProperty("query:status").GetString());
+        // An emptied field removes the value.
+        Assert.Equal(HttpStatusCode.NoContent, await Save("query:status", ""));
+        Assert.Null((await Row()).Saved);
+    }
+
     // Laid out as FastAPI writes Path(examples=[7]), Field(examples=["keyboard"]) and Body(examples=[...]).
     internal const string FastApi = """
         openapi: 3.1.0

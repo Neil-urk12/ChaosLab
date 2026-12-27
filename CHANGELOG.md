@@ -50,6 +50,12 @@ by date.
   its bases', a discriminator got the subtype's name, and a part that couldn't be read left
   the body to be entered by hand. "Draft from schema" read the same lists.
 
+- Test values could be saved for optional query parameters, which the editor marked as
+  optional. One was sent on every request of its endpoint's scenarios once a value was
+  saved, and never otherwise, not even when the spec had an example. Before, they were never
+  sent, so an API that answered 400 without one failed its baseline and left its findings
+  Inconclusive.
+
 - A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
   demo API's spec, saved its target and token, generated and ran scenarios, then read
   the findings and downloaded the PDF report. Ten users then read the project's pages

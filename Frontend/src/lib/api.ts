@@ -125,8 +125,9 @@ export type SpecEndpoint = {
 	scenarioCount: number;
 	testing: EndpointTesting;
 	change: 'New' | 'Modified' | null;
-	// What the runner must fill: required path, query and header parameters (generated ones need no value) and the JSON or form body.
-	inputs: { key: string; in: string; name: string; example: string | null; generated: boolean }[];
+	// What the runner can fill: path, query and required header parameters (generated ones need no value) and the JSON or form body.
+	// An optional query parameter (required: false) is sent only when a value is saved for it.
+	inputs: { key: string; in: string; name: string; example: string | null; generated: boolean; required: boolean }[];
 	body: { contentType: string; schema: unknown; required: boolean; hasExample: boolean } | null;
 	// Saved test values, sent ahead of the spec's examples.
 	saved: { parameters?: Record<string, string>; body?: unknown } | null;

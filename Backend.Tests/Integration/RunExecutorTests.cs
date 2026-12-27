@@ -894,6 +894,53 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task An_optional_query_parameter_is_sent_on_every_request_once_a_value_is_saved()
+    {
+        const string spec = """
+            openapi: 3.0.3
+            info: {title: Pets, version: "1.0"}
+            security: [{bearerAuth: []}]
+            components: {securitySchemes: {bearerAuth: {type: http, scheme: bearer}}}
+            paths:
+              /pets:
+                get:
+                  parameters:
+                    - {name: status, in: query, example: available, schema: {type: string}}
+                    - {name: page, in: query, example: 1, schema: {type: integer}}
+                  responses: {"200": {description: ok}}
+            """;
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        var latency = scenarios.Single(s => s.Type == ScenarioType.Latency);
+        await SetParametersAsync(client, projectId, latency.Id, new { delayMs = 0 });
+        var ids = scenarios.Where(s => s.Type is ScenarioType.Latency or ScenarioType.TimeoutDrop or ScenarioType.AuthExpiry)
+            .Select(s => s.Id).ToList();
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        async Task<List<Received>> RunAsync()
+        {
+            received.Clear();
+            await CreateRunAsync(client, projectId, ids);
+            Assert.True(await executor.TickAsync(CancellationToken.None));
+            return received.Where(r => r.Path == "/v1/pets").ToList();
+        }
+
+        // Without a saved value the spec's examples are not sent.
+        var before = await RunAsync();
+        Assert.NotEmpty(before);
+        Assert.All(before, r => Assert.Equal("", r.Query));
+
+        (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{latency.EndpointId}/test-values",
+            new { parameters = new Dictionary<string, string> { ["query:status"] = "sold & gone" } })).EnsureSuccessStatusCode();
+        var after = await RunAsync();
+        Assert.Equal(before.Count, after.Count);
+        Assert.All(after, r => Assert.Equal("?status=sold%20%26%20gone", r.Query));
+    }
+
+    [Fact]
     public async Task A_global_header_replaces_the_specs_own_and_a_non_ascii_header_value_fails_the_scenario()
     {
         const string spec = """

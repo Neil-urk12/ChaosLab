@@ -5,6 +5,7 @@ namespace Backend.Features.ApiSpecs;
 
 // What the runner sends for an endpoint's required path, query and header parameters and its JSON or form body: the value an
 // owner or editor saved (ApiEndpoint.TestValues), then the spec's example, default or enum value (PROJECT.md 26).
+// An optional query parameter is sent only when a value is saved for it.
 // Shared by the runner, the import warnings and the spec page, so the three can't drift apart.
 // Saved shape: { "parameters": { "path:vehicle_id": "42", "header:X-Tenant": "a" }, "body": { ... } }. A form body is saved
 // as a JSON object of its fields (FormBody).
@@ -13,7 +14,8 @@ public static class TestValues
     public const string Hint = "Enter it under Test values on the endpoint list.";
 
     // in: path, query or header. Generated: the runner fills it on every request, so it needs no value.
-    public sealed record Input(string Key, string In, string Name, string? Example, bool Generated);
+    // Required is false only for an optional query parameter.
+    public sealed record Input(string Key, string In, string Name, string? Example, bool Generated, bool Required);
 
     // Schema is the media type's schema, with the requestBody $ref resolved; component $refs inside stay as they are.
     public sealed record BodyInput(string ContentType, JsonElement? Schema, bool Required, bool HasExample);
@@ -30,7 +32,7 @@ public static class TestValues
 
     public static string Key(string location, string name) => $"{location}:{name}";
 
-    // The required path, query and header parameters, and the body if the runner can send it: JSON, else a form.
+    // The path, query and required header parameters, and the body if the runner can send it: JSON, else a form.
     // bodyRequired is true also for a required body it can't send, which can't be filled.
     public static (List<Input> Parameters, BodyInput? Body, bool BodyRequired) Inputs(
         JsonElement root, JsonElement parameters, JsonElement? requestBody)
@@ -45,15 +47,15 @@ public static class TestValues
                 var location = Text(parameter, "in");
                 var required = location == "path"
                     || (parameter.TryGetProperty("required", out var flag) && flag.ValueKind == JsonValueKind.True);
-                // shortcut: optional and cookie parameters are never sent; add them when scenarios need them.
-                if (name is null || !required || location is not ("path" or "query" or "header"))
+                // shortcut: optional headers and cookie parameters are never sent; add them when scenarios need them.
+                if (name is null || location is not ("path" or "query" or "header") || (!required && location != "query"))
                     continue;
                 var example = Example(root, parameter) is { ValueKind: JsonValueKind.String or JsonValueKind.Number
                     or JsonValueKind.True or JsonValueKind.False } value
                     ? value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText()
                     : null;
                 var generated = location == "header" && RunExecutor.IsIdempotencyHeader(name);
-                inputs.Add(new(Key(location, name), location, name, example, generated));
+                inputs.Add(new(Key(location, name), location, name, example, generated, required));
             }
 
         if (requestBody is not { } document || Deref(root, document) is not { ValueKind: JsonValueKind.Object } body)
@@ -83,7 +85,10 @@ public static class TestValues
         foreach (var input in inputs)
         {
             var value = savedParameters.ValueKind == JsonValueKind.Object && savedParameters.TryGetProperty(input.Key, out var own)
-                && own.ValueKind == JsonValueKind.String ? own.GetString() : input.Example;
+                && own.ValueKind == JsonValueKind.String ? own.GetString() : input.Required ? input.Example : null;
+            // Not even the spec's example is sent for it, so a run only changes when someone saves a value.
+            if (value is null && !input.Required)
+                continue;
             // The runner replaces it on every request (RunExecutor.Prepared.Create), so a placeholder is enough.
             if (value is null && input.Generated)
                 value = "";
