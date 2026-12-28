@@ -655,9 +655,9 @@ public sealed class CredentialProtector
   <div class="grid">
     <div class="prose">
       <h3>Problem</h3>
-      <p>Not every operation should be hit. Some must never be tested, such as "delete account" or "charge card". The ones that are tested need valid requests: required path, query and header values and a body. Specs often don't include examples.</p>
+      <p>Not every operation should be hit. Some must never be tested, such as "delete account" or "charge card". The ones that are tested need valid requests: required path, query and header values and a body. Specs often don't include examples, and some APIs reject a request without a query parameter their spec calls optional.</p>
       <h3>Approach</h3>
-      <p>Each endpoint has a <code>Testing</code> state: <code>Included</code>, <code>Excluded</code> or <code>NeverTest</code>. For missing inputs, the decision of 24 November 2026 introduced <strong>test values</strong>. Owners and editors save them per endpoint. The runner sends a saved value first, then the spec's example, default or enum value. Nothing is guessed at run time, "because ChaosLab sends real writes".</p>
+      <p>Each endpoint has a <code>Testing</code> state: <code>Included</code>, <code>Excluded</code> or <code>NeverTest</code>. For missing inputs, the decision of 24 November 2026 introduced <strong>test values</strong>. Owners and editors save them per endpoint. The runner sends a saved value first, then the spec's example, default or enum value. An optional query parameter is sent only when a value is saved for it. Nothing is guessed at run time, "because ChaosLab sends real writes".</p>
       <p>Rejected alternatives <span class="chip src">PROJECT.md §26</span>:</p>
       <ul>
         <li>Generating missing values at run time with no user step. Guessed values often fail validation, and writes go out unreviewed.</li>
@@ -696,14 +696,16 @@ public sealed class CredentialProtector
 
       <div class="step">
         <h4>One function decides what gets sent</h4>
-        <p><code>TestValues.Fill</code> is shared by the runner, the import warnings and the spec page, "so the three can't drift apart". A saved value wins over the example. An <code>Idempotency-Key</code> header needs no value, because the runner sends a fresh one on every request. Whatever is still missing is reported by label, and the scenario fails as a runner problem that points to the endpoint list.</p>
-        <script type="text/x-code" data-file="Backend/Features/ApiSpecs/TestValues.cs" data-start="6" data-hl="81-82,84-87">
-// What the runner sends for an endpoint's required path, query and header parameters and its JSON body: the value an
+        <p><code>TestValues.Fill</code> is shared by the runner, the import warnings and the spec page, "so the three can't drift apart". A saved value wins over the example. An optional query parameter without a saved value is left out, even when the spec has an example, so a run only changes when someone saves a value. An <code>Idempotency-Key</code> header needs no value, because the runner sends a fresh one on every request. Whatever is still missing is reported by label, and the scenario fails as a runner problem that points to the endpoint list.</p>
+        <script type="text/x-code" data-file="Backend/Features/ApiSpecs/TestValues.cs" data-start="6" data-hl="87-88,90-91,93-96">
+// What the runner sends for an endpoint's required path, query and header parameters and its JSON or form body: the value an
 // owner or editor saved (ApiEndpoint.TestValues), then the spec's example, default or enum value (PROJECT.md 26).
+// An optional query parameter is sent only when a value is saved for it.
 // Shared by the runner, the import warnings and the spec page, so the three can't drift apart.
-// Saved shape: { "parameters": { "path:vehicle_id": "42", "header:X-Tenant": "a" }, "body": { ... } }.
+// Saved shape: { "parameters": { "path:vehicle_id": "42", "header:X-Tenant": "a" }, "body": { ... } }. A form body is saved
+// as a JSON object of its fields (FormBody).
 public static class TestValues
-@@ 71
+@@ 77
     // The values to send. A body is sent when one is saved or the spec has an example, even if it is optional.
     public static Filled Fill(JsonElement root, JsonElement parameters, JsonElement? requestBody, JsonElement? saved)
     {
@@ -715,7 +717,10 @@ public static class TestValues
         foreach (var input in inputs)
         {
             var value = savedParameters.ValueKind == JsonValueKind.Object && savedParameters.TryGetProperty(input.Key, out var own)
-                && own.ValueKind == JsonValueKind.String ? own.GetString() : input.Example;
+                && own.ValueKind == JsonValueKind.String ? own.GetString() : input.Required ? input.Example : null;
+            // Not even the spec's example is sent for it, so a run only changes when someone saves a value.
+            if (value is null && !input.Required)
+                continue;
             // The runner replaces it on every request (RunExecutor.Prepared.Create), so a placeholder is enough.
             if (value is null && input.Generated)
                 value = "";
@@ -749,7 +754,7 @@ function draft(schema: Schema | undefined, schemas: Record<string, unknown>, see
 
       <h3>Trade-offs and limits</h3>
       <ul class="trade">
-        <li>Optional and cookie parameters are never sent (<code>// shortcut:</code> at <code>TestValues.cs:47</code>).</li>
+        <li>Optional headers and all cookie parameters are never sent (<code>// shortcut:</code> at <code>TestValues.cs:50</code>).</li>
         <li>Test values are not credentials and are stored in plain text. Authentication belongs in the environment's encrypted credentials (§1).</li>
         <li>A required body that is neither JSON nor a form (URL-encoded, or multipart without a required file) can't be sent, and no test value fixes that.</li>
         <li>How stateful endpoints are prepared, cleaned up and safely re-run is still open <span class="chip src">PROJECT.md §25 item 5</span>.</li>
