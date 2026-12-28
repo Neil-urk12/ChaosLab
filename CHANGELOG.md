@@ -60,6 +60,15 @@ by date.
   that had a saved value. The editor left the old value out, and the next save removed it.
   Before, every save on that endpoint was refused, with no field to clear.
 
+- An API key that the spec also listed as a query or header parameter was sent once, as the
+  stored credential, and the parameter's test value was left out. Before, the test value
+  went out as well on requests meant to have an invalid or missing key, so Authentication
+  Expiry could report that the target accepted one.
+
+- Query parameters were sent correctly for spec paths that hold a query or fragment of their
+  own, such as `/pets?kind=a` and `/pets#list`. Before, the first got a second `?`, and the
+  second lost its parameters.
+
 - A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
   demo API's spec, saved its target and token, generated and ran scenarios, then read
   the findings and downloaded the PDF report. Ten users then read the project's pages
