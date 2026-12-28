@@ -201,8 +201,11 @@
 	function openValues(e: SpecEndpoint) {
 		if (editing === e.id) return void (editing = null);
 		editing = e.id;
-		values = { ...(e.saved?.parameters ?? {}) };
-		bodyText = e.saved?.body == null ? '' : JSON.stringify(e.saved.body, null, 2);
+		// A re-import keeps saved values whose parameter or body is gone. They have no field here and the server refuses them,
+		// so they are left out, and the next save removes them.
+		const known = e.inputs.filter((i) => !i.generated).map((i) => i.key);
+		values = Object.fromEntries(Object.entries(e.saved?.parameters ?? {}).filter(([key]) => known.includes(key)));
+		bodyText = !e.body || e.saved?.body == null ? '' : JSON.stringify(e.saved.body, null, 2);
 		valuesError = '';
 	}
 

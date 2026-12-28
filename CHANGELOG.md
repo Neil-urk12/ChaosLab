@@ -56,6 +56,10 @@ by date.
   sent, so an API that answered 400 without one failed its baseline and left its findings
   Inconclusive.
 
+- Test values could be saved again after a re-import renamed or removed a parameter or body
+  that had a saved value. The editor left the old value out, and the next save removed it.
+  Before, every save on that endpoint was refused, with no field to clear.
+
 - A k6 happy-path test (`k6/happy-paths.js`) signed in, created a project, imported the
   demo API's spec, saved its target and token, generated and ran scenarios, then read
   the findings and downloaded the PDF report. Ten users then read the project's pages
