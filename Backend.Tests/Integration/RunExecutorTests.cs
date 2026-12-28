@@ -1388,6 +1388,101 @@ public sealed class RunExecutorTests(PostgreSqlFixture postgres)
         Assert.All(full, r => Assert.Equal(($"Bearer {Token}", "?fields=all&app_key=app-key-0123456789"), (r.Authorization, r.Query)));
     }
 
+    [Theory]
+    [InlineData("query", "api_key", "api_key")]
+    [InlineData("header", "X-Tenant-Id", "x-tenant-id")]
+    public async Task An_api_key_the_spec_also_lists_as_a_parameter_is_sent_once_as_the_credential(string location, string scheme, string parameter)
+    {
+        var spec = $$"""
+            openapi: 3.0.3
+            info: {title: Pets, version: "1.0"}
+            security: [{key: []}]
+            components:
+              securitySchemes:
+                key: {type: apiKey, in: {{location}}, name: {{scheme}} }
+                bearerAuth: {type: http, scheme: bearer}
+            paths:
+              /pets:
+                get:
+                  parameters:
+                    - {name: {{parameter}}, in: {{location}}, required: true, schema: {type: string} }
+                    - {name: status, in: query, schema: {type: string} }
+                  responses: {"200": {description: ok} }
+            """;
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        var expiry = scenarios.Single(s => s.Type == ScenarioType.AuthExpiry);
+        (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{expiry.EndpointId}/test-values", new
+            { parameters = new Dictionary<string, string> { [$"{location}:{parameter}"] = "typed", ["query:status"] = "sold" } })).EnsureSuccessStatusCode();
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        string? Key(Received r) => location == "header" ? r.Tenant : r.Query.Replace("?status=sold", "") is { Length: > 0 } rest ? rest : null;
+        string Sent(string value) => location == "header" ? value : $"&api_key={value}";
+        async Task<List<string?>> RunAsync()
+        {
+            received.Clear();
+            await CreateRunAsync(client, projectId, [expiry.Id]);
+            Assert.True(await executor.TickAsync(CancellationToken.None));
+            var pets = received.Where(r => r.Path == "/v1/pets").ToList();
+            Assert.All(pets, r => Assert.StartsWith("?status=sold", r.Query));
+            return pets.Select(Key).ToList();
+        }
+
+        // Without a stored credential the scenario is skipped, so nothing is sent.
+        Assert.Empty(await RunAsync());
+
+        (await client.PutAsJsonAsync($"/api/projects/{projectId}/environment/credentials/key",
+            new { authType = "ApiKey", secret = "stored-key" })).EnsureSuccessStatusCode();
+        var stored = Sent("stored-key");
+        Assert.Equal([stored, stored, stored, Sent(FaultInjector.InvalidCredential), stored], await RunAsync());
+
+        await SetParametersAsync(client, projectId, expiry.Id, new { credential = "missing" });
+        Assert.Equal([stored, stored, stored, null, stored], await RunAsync());
+    }
+
+    [Theory]
+    [InlineData("/pets?kind=a", "?kind=a", "?kind=a&status=sold")]
+    [InlineData("/pets#list", "", "?status=sold")]
+    [InlineData("/pets?kind=a#list", "?kind=a", "?kind=a&status=sold")]
+    public async Task Query_parameters_join_a_paths_own_query_and_go_before_its_fragment(string path, string without, string with)
+    {
+        var spec = $$"""
+            openapi: 3.0.3
+            info: {title: Pets, version: "1.0"}
+            components:
+              securitySchemes:
+                bearerAuth: {type: http, scheme: bearer}
+            paths:
+              "{{path}}":
+                get:
+                  parameters: [{name: status, in: query, schema: {type: string} }]
+                  responses: {"200": {description: ok} }
+            """;
+        var received = new ConcurrentQueue<Received>();
+        using var listener = StartTarget(received, out var baseUrl);
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var (projectId, scenarios) = await SetUpAsync(client, baseUrl, spec: spec);
+        var drop = scenarios.Single(s => s.Type == ScenarioType.TimeoutDrop);
+        var executor = ActivatorUtilities.CreateInstance<RunExecutor>(factory.Services);
+        async Task<List<string>> RunAsync()
+        {
+            received.Clear();
+            await CreateRunAsync(client, projectId, [drop.Id]);
+            Assert.True(await executor.TickAsync(CancellationToken.None));
+            return received.Where(r => r.Path == "/v1/pets").Select(r => r.Query).Distinct().ToList();
+        }
+
+        Assert.Equal([without], await RunAsync());
+        (await client.PutAsJsonAsync($"/api/projects/{projectId}/spec/endpoints/{drop.EndpointId}/test-values",
+            new { parameters = new Dictionary<string, string> { ["query:status"] = "sold" } })).EnsureSuccessStatusCode();
+        Assert.Equal([with], await RunAsync());
+    }
+
     [Fact]
     public async Task Scenarios_whose_requests_never_reach_the_target_are_skipped()
     {

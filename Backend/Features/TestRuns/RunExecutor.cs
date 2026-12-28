@@ -770,8 +770,16 @@ public sealed class RunExecutor(
         if (headerError is not null)
             return (null, headerError);
         var fromEnvironment = environmentHeaders.Select(header => new KeyValuePair<string, string>(header.Name, header.Value)).ToList();
+        var chosen = ChooseCredentials(Requirements(execution.Security, root), context.Schemes, context.Environment.AuthProfiles);
+        // An API key the spec also lists as a parameter goes out as the credential only. The parameter's own value would
+        // stay on the requests that Authentication Expiry sends without a valid key.
+        bool IsCredential(TestValues.Input input) => chosen.Any(credential => credential.Profile.AuthType == AuthType.ApiKey
+            && credential.Scheme.In == input.In && string.Equals(credential.Scheme.ParameterName, input.Name,
+                input.In == "header" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
         foreach (var (input, value) in filled.Parameters)
         {
+            if (IsCredential(input))
+                continue;
             if (input.In == "path")
                 path = path.Replace($"{{{input.Name}}}", Uri.EscapeDataString(value));
             else if (input.In == "query")
@@ -793,7 +801,10 @@ public sealed class RunExecutor(
         if (form)
             (body, contentType) = FormBody.Encode(filled.ContentType!, filled.Body!.Value, root, filled.BodyInput!.Schema);
 
-        var suffix = query.Count > 0 ? $"{path}?{string.Join('&', query)}" : path;
+        // A path key can hold a query or a fragment of its own ("/pets?kind=a", "/pets#list"), though OpenAPI doesn't allow
+        // it. Ours joins that query, and goes before the fragment, which is never sent.
+        var bare = path.Split('#')[0];
+        var suffix = query.Count > 0 ? $"{bare}{(bare.Contains('?') ? '&' : '?')}{string.Join('&', query)}" : path;
         if (TargetClient.Combine(context.Config.Target.BaseUrl, suffix) is not { } url)
             return (null, $"{operation} does not stay on the target host, so it was not called.");
 
@@ -806,7 +817,7 @@ public sealed class RunExecutor(
         var credentials = new List<(SchemeInfo Scheme, AuthType Type, string Secret, string? Username, string? Expired, string? Forbidden, string? ForbiddenUsername)>();
         // The extras are only decrypted for the scenario that sends them, so a broken one can't fail the others.
         var extras = execution.ScenarioType == ScenarioType.AuthExpiry;
-        foreach (var (scheme, profile) in ChooseCredentials(Requirements(execution.Security, root), context.Schemes, context.Environment.AuthProfiles))
+        foreach (var (scheme, profile) in chosen)
         {
             if (protector.TryUnprotect(profile.SecretCipherText!, profile.Id) is not { } secret)
                 return (null, $"The credential of {scheme.Name} could not be decrypted. Enter the secret again.");
