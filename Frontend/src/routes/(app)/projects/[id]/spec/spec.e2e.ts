@@ -190,3 +190,36 @@ test('an optional query parameter is offered, marked as optional, and saved', as
 	await page.getByRole('button', { name: 'Save test values' }).click();
 	await expect.poll(() => saved).toEqual([{ parameters: { 'query:status': 'sold' }, body: null }]);
 });
+
+test('saved values a re-import left without a parameter or body are dropped on the next save', async ({ page }) => {
+	await mockSpec(page);
+	await page.route(/\/api\/projects\/a\/spec$/, (route) => route.fulfill({
+		json: {
+			id: 's', title: 'Pets', openApiVersion: '3.0.3', filename: 'pets.yaml', sourceType: 'FileUpload', sourceUrl: null,
+			importedAt: '2026-11-30T08:00:00Z', importedBy: 'Maya Chen', securitySchemes: [], changes: null, schemas: null,
+			endpoints: [
+				{
+					...endpoint('pets', 'POST', '/pets'),
+					inputs: [
+						{ key: 'query:limit', in: 'query', name: 'limit', example: null, generated: false, required: true },
+						{ key: 'query:state', in: 'query', name: 'state', example: null, generated: false, required: false }
+					],
+					// The spec had query:status and a body before the re-import.
+					saved: { parameters: { 'query:limit': '10', 'query:status': 'sold' }, body: { name: 'Rex' } }
+				}
+			]
+		}
+	}));
+	const saved: unknown[] = [];
+	await page.route(/\/spec\/endpoints\/pets\/test-values$/, (route) => {
+		saved.push(route.request().postDataJSON());
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto(`${origin}/projects/a/spec`);
+
+	await page.getByRole('row', { name: /\/pets/ }).getByRole('button', { name: 'Edit · saved' }).click();
+	await expect(page.getByLabel('limit (query)')).toHaveValue('10');
+	await page.getByLabel('state (query, optional)').fill('open');
+	await page.getByRole('button', { name: 'Save test values' }).click();
+	await expect.poll(() => saved).toEqual([{ parameters: { 'query:limit': '10', 'query:state': 'open' }, body: null }]);
+});
