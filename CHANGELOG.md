@@ -7,6 +7,13 @@ by date.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
+**Before upgrading:** if a project has two global headers whose names differ only by case, such as
+`X-Tenant-Id` and `x-tenant-id`, remove one in its Settings first. ChaosLab 0.9.0 does not start while both are there.
+If you already upgraded, set the `chaoslab` image in `compose.yaml` to `ghcr.io/neil-urk12/chaoslab:0.8.0`, run
+`docker compose up -d`, remove one of the headers, then set the image back and upgrade again.
+
 ### Added
 
 - The demo API turned each weak spot into a defect that `DEFECTS` switched on or off, and
@@ -1155,7 +1162,8 @@ by date.
 - Makefile target to run the frontend dev server.
 - EF Core dependency.
 
-[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.5.0...v0.6.0
