@@ -10,8 +10,8 @@
 // Env:  BASE_URL    ChaosLab backend (default http://127.0.0.1:5274, `make start`; use http://127.0.0.1:8080 for `make up`)
 //       DEMO_URL    the demo API as k6 sees it (default http://127.0.0.1:8090)
 //       TARGET_URL  the demo API as the backend sees it (default DEMO_URL). A containerized backend can't use
-//                   host.containers.internal (link-local, blocked on purpose); run the demo in the backend's pod instead
-//                   and pass http://127.0.0.1:8090.
+//                   host.containers.internal (link-local under rootless Podman, blocked on purpose); run the demo on the
+//                   backend's network, as examples/demo-api/README.md shows, and pass http://demo-api:8090.
 //
 // Each run adds a "k6 happy path" project and there is no project delete, so point it at a scratch database.
 import http from 'k6/http';

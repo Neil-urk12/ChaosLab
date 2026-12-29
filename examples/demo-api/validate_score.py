@@ -8,10 +8,9 @@ environment so it can start uvicorn:
     CHAOSLAB_PASSWORD=... .venv/bin/python validate_score.py --chaoslab http://127.0.0.1:5274 --username admin
 
 It creates a new project each time, on the ChaosLab instance it's given: use a test instance. The demo listens on
---port (8090) for the length of the check, so stop any other demo first. If ChaosLab runs in a container, pass
---demo-url with the address it reaches the demo at, such as http://host.docker.internal:8090: the demo then listens on
-every interface instead of 127.0.0.1 only, and on Linux the container needs host.docker.internal mapped to the host
-(`--add-host=host.docker.internal:host-gateway`, or `extra_hosts` in compose.yaml). --runs repeats each variant, to see
+--port (8090) for the length of the check, so stop any other demo first. If ChaosLab runs in a container, run
+this in one on the same network, as the README shows, and pass --demo-url with the address ChaosLab reaches the demo
+at, such as http://demo-api:8090: the demo then listens on every interface instead of 127.0.0.1 only. --runs repeats each variant, to see
 whether a score moves between identical runs; --json writes every run's results to a file.
 """
 
@@ -156,7 +155,7 @@ def main():
     parser.add_argument("--port", type=int, default=8090)
     parser.add_argument("--demo-url",
                         help="The demo's address as ChaosLab reaches it, when that differs from http://127.0.0.1:--port, "
-                             "for example http://host.docker.internal:8090 when ChaosLab runs in a container.")
+                             "for example http://demo-api:8090 when both run in containers.")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--variants", default=",".join(["none", *EXPECTED, "default"]),
                         help="Comma-separated variants, each run on its own: a defect's name, `none` for the sound "
