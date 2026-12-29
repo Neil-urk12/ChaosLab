@@ -564,13 +564,13 @@ Controls:
 | Database | PostgreSQL, Entity Framework Core (Npgsql) | In use |
 | Identity | ASP.NET Core Identity with GUID keys (cookie for web, bearer for mobile) | In use |
 | Backend tests | Integration tests with a PostgreSQL fixture | In use |
-| Containers and deployment | Podman pod (`backend-pod.yaml`), `Makefile` | In use |
-| OpenAPI parsing | Microsoft.OpenApi (OpenAPI.NET) | Planned |
+| Containers and deployment | Release image on GHCR with `compose.yaml`; Podman pod (`backend-pod.yaml`) and `Makefile` from source | In use |
+| OpenAPI parsing | Microsoft.OpenApi (OpenAPI.NET) | In use |
 | HTTP fault injection | In-process injector in the runner's request path | In use |
 | Dependency simulation | A backend route that forwards with YARP's `IHttpForwarder` | In use |
 | PDF reports | QuestPDF (Community license) | In use |
 | Charts | ECharts proposed; the current UI has a custom score ring | **[Open]** |
-| CI | GitHub Actions | Planned |
+| CI | GitHub Actions | In use |
 | Mobile client | Expo (React Native, TypeScript, Expo Router), sharing the web app's response types | In use |
 
 PostgreSQL is sufficient for V1. Supabase is intentionally not used. A free or low-cost development and deployment path is preferred. Large transient execution streams should not automatically become normalized relational rows.
@@ -585,25 +585,23 @@ ChaosLab V1 is a **modular monolith with separately identifiable execution compo
 
 Backend HTTP features are organized as **vertical slices** under `Backend/Features/`, one file per query or command, with routes grouped under `/api` in `Program.cs`. `Features/Projects` is the reference slice.
 
-Implemented slices: `Auth`, `Projects`.
-
-Planned logical modules:
+Implemented slices:
 
 ```text
-Backend
-├── Features/Auth            (implemented)
-├── Features/Projects        (implemented)
-├── Features/Specifications  (OpenAPI import, endpoint discovery)
-├── Features/Environments    (target and credentials)
-├── Features/Scenarios       (generation, selection, invariants)
-├── Features/Runs            (start, monitor, history)
-├── Features/Reports
-├── Execution                (coordinator, runner, fault injection)
-├── Evaluation               (rules, invariants, findings)
-└── Scoring                  (versioned scoring model)
+Backend/Features
+├── Auth          (setup, sign-in, sessions)
+├── Users         (accounts, managed by the SuperAdmin)
+├── Projects
+├── Members       (project roles)
+├── ApiSpecs      (OpenAPI import, endpoint discovery, test values)
+├── Environments  (target and credentials)
+├── Scenarios     (generation, selection, invariants)
+├── TestRuns      (run executor, fault injector, dependency simulator, evaluation, scoring)
+├── Findings
+└── Reports       (PDF)
 ```
 
-The fault injector may start as a module inside the backend and be split into its own project only when technically justified.
+The fault injector is a module inside the backend, to be split into its own project only when technically justified.
 
 ---
 
@@ -651,12 +649,19 @@ Notable decisions already in the code:
 chaos/
 ├── Backend/                 # ASP.NET Core (.NET 10) API
 │   ├── Domain/              # Entities, Enums
-│   ├── Features/            # Vertical slices: Auth, Projects
+│   ├── Features/            # Vertical slices (section 19)
 │   ├── Infrastructure/      # Data (DbContext, migrations), Identity
 │   ├── Dockerfile, .env.*.example
 ├── Backend.Tests/           # Integration tests (PostgreSQL fixture)
 ├── Frontend/                # SvelteKit app
-│   └── src/routes/          # (auth): install, login, setup; (app): overview, projects
+│   └── src/routes/          # (auth): install, login, setup; (app): overview, projects, team
+├── Mobile/                  # Expo app, read-only results viewer
+├── Website/                 # Landing page and docs, deployed to GitHub Pages
+├── examples/demo-api/       # FastAPI demo target with seedable defects
+├── k6/                      # Happy-path test
+├── docs/                    # Implementation walkthrough and system reference (HTML)
+├── .github/workflows/       # ci.yml, release.yml, website.yml
+├── compose.yaml             # Release image with PostgreSQL
 ├── Makefile                 # build, up, down, dev-be, dev-fe, migrate, ...
 ├── backend-pod.yaml, secret.yaml.example   # Podman pod
 ├── CHANGELOG.md, GLOSSARY.md, FeaturesFlow.md, README.md
@@ -676,7 +681,7 @@ Plans and scope are sized for a single developer.
 
 # 23. Current Project Status
 
-Updated from the repository on 2 December 2026. Releases and their changes are in `CHANGELOG.md`.
+Updated from the repository on 29 December 2026. Releases and their changes are in `CHANGELOG.md`.
 
 **Phase:** the V1 pipeline (`Import → Discover → Generate → Execute → Observe → Evaluate → Report`) is built end to end, and every process in `FeaturesFlow.md` is tagged **[Done]**. The full pipeline has been run by hand against the demo API. What remains is refinement, the score validation in section 14.4, and the open decisions in section 25.
 
@@ -686,14 +691,14 @@ Updated from the repository on 2 December 2026. Releases and their changes are i
 - Authentication: login by username or email, cookie sessions for the web app, bearer and refresh tokens for API clients, lockout, required password change, logout.
 - Projects: create, list, detail, and members with the Owner, Editor, and Viewer roles.
 - Target: base URL and environment kind, connectivity check, custom headers, encrypted target credentials with optional expired and no-access credentials for Authentication Expiry, a reset request for stateful endpoints, and a dependency simulator whose token can be replaced.
-- OpenAPI: import by paste, upload, or URL, and updating an imported spec. Endpoints can be discovered, included or excluded, and marked as not to be tested, with saved test values per endpoint.
+- OpenAPI: import by paste, upload, or URL, and updating an imported spec. Endpoints can be discovered, included or excluded, and marked as not to be tested, with saved test values per endpoint. Request bodies can be JSON or forms.
 - Scenarios: generated for the primitives in section 6 and for duplicate requests, reviewed before a run, with developer invariants and read-back requests.
 - Runs: configuration with concurrency up to five and confirmation of state-changing scenarios, a queued executor with baseline requests, the fault injector and dependency simulator, cancellation, and observation capture.
 - Results: findings with an outcome and severity (thresholds in section 12.3), the Resilience Score (scoring version 1.0) with category scores and evidence coverage, recommendations, the failure timeline, run history with run comparison and "Rerun failed", and PDF reports.
 - Clients: the SvelteKit web app, and the Expo mobile app, which only views results.
 - Public site: landing page and docs in `Website/`, deployed to GitHub Pages.
 - Demo API: `examples/demo-api/`, a FastAPI service with deliberate weak spots, to run a first test against.
-- Tests and CI: backend integration tests against PostgreSQL in Testcontainers; frontend unit tests, and Playwright E2E tests against a mocked API. A version tag runs the backend tests and the frontend checks before the image is published. Changes to `Website/` deploy the site. No CI runs on ordinary pushes.
+- Tests and CI: backend integration tests against PostgreSQL in Testcontainers; frontend unit tests, and Playwright E2E tests against a mocked API. Every push to `develop` and every pull request into it runs them all, with the mobile app's type check, lint and tests (`ci.yml`). A version tag runs the backend tests and the frontend check and unit tests again before the image is published. Changes to `Website/` deploy the site.
 
 The earlier standalone HTML prototype only demonstrates the workflow. Its outcomes are simulated, and the evidence that the engine works is the implementation above.
 
@@ -806,7 +811,7 @@ Decisions confirmed on 24 November 2026:
 
 | Topic | Decision |
 |---|---|
-| Test values (open decision 4) | Owners and editors save test values per endpoint on the endpoint list: path, query and required header parameters, and a JSON request body. Viewers can read them. A "Draft from schema" button fills the body editor from the body's schema (required properties, types, enums, formats); the user reviews and saves it, and a draft is never sent unsaved. The runner sends a saved value first, then the spec's example, default, first OpenAPI 3.1 `examples` item or enum value; a body without one of these is built from its schema when the spec has such a value for every required property. With none of these, the scenario fails as before, and the failure points to the endpoint list. Nothing is guessed at run time, because ChaosLab sends real writes. Values carry over to the same path and method on re-import, and each run keeps a snapshot of the values it was created with. They are not credentials and are stored in plain text; authentication stays in the environment's encrypted credentials. A required `Idempotency-Key` header needs no value, since the runner sends its own. An optional query parameter (NEI-113) is sent only when a value is saved for it: its spec example is shown but not sent, so existing projects' runs stay comparable, and leaving it empty never blocks a scenario or causes a warning. Optional headers and cookie parameters are not sent. Import warns about included endpoints that still can't be filled. Rejected: generating missing values at run time with no user step (guessed values often fail validation, and writes go out unreviewed), and saved values without a schema draft (too much typing for large specs). |
+| Test values (open decision 4) | Owners and editors save test values per endpoint on the endpoint list: path, query and required header parameters, and a JSON request body. Viewers can read them. A "Draft from schema" button fills the body editor from the body's schema (required properties, types, enums, formats); the user reviews and saves it, and a draft is never sent unsaved. The runner sends a saved value first, then the spec's example, default, first OpenAPI 3.1 `examples` item or enum value; a body without one of these is built from its schema when the spec has such a value for every required property. An optional body is sent the same way when a value is saved or the spec has values for it, and left out otherwise. When a required value has none of these, the scenario fails as before, and the failure points to the endpoint list. Nothing is guessed at run time, because ChaosLab sends real writes. Values carry over to the same path and method on re-import, and each run keeps a snapshot of the values it was created with. They are not credentials and are stored in plain text; authentication stays in the environment's encrypted credentials. A required `Idempotency-Key` header needs no value, since the runner sends its own. An optional query parameter (NEI-113) is sent only when a value is saved for it: its spec example is shown but not sent, so existing projects' runs stay comparable, and leaving it empty never blocks a scenario or causes a warning. Optional headers and cookie parameters are not sent. Import warns about included endpoints that still can't be filled. Rejected: generating missing values at run time with no user step (guessed values often fail validation, and writes go out unreviewed), and saved values without a schema draft (too much typing for large specs). |
 
 Decisions confirmed on 25 November 2026:
 
