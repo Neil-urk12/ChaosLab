@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Backend.Domain.Entities;
@@ -17,9 +18,10 @@ public enum IssueSeverity
 // Location uses dotted OpenAPI paths, e.g. "paths./refunds.post.requestBody".
 public sealed record SpecIssue(IssueSeverity Severity, string Location, string Message);
 
+// Rewritten: the unquoted YAML numbers and booleans that Document holds in another form, such as 917 for 0917.
 public sealed record ParsedSpec(
     string OpenApiVersion, ApiSpecFormat Format, string? Title, string? VersionLabel,
-    JsonDocument Document, List<ApiEndpoint> Endpoints);
+    JsonDocument Document, List<ApiEndpoint> Endpoints, Dictionary<string, string> Rewritten);
 
 // Reads an OpenAPI 3.x (or Swagger 2.0, converted to 3.0) document and reports why it cannot be imported.
 public static partial class SpecDocument
@@ -37,11 +39,12 @@ public static partial class SpecDocument
         var format = text.TrimStart().StartsWith('{') ? ApiSpecFormat.Json : ApiSpecFormat.Yaml;
         var settings = new OpenApiReaderSettings();
         settings.AddYamlReader();
+        var rewritten = new Dictionary<string, string>();
 
         ReadResult result;
         try
         {
-            if (format == ApiSpecFormat.Yaml && YamlLimitError(text) is { } limit)
+            if (format == ApiSpecFormat.Yaml && YamlLimitError(text, rewritten) is { } limit)
             {
                 issues.Add(new(IssueSeverity.Error, "document", limit));
                 return (null, issues);
@@ -112,7 +115,8 @@ public static partial class SpecDocument
             info.ValueKind == JsonValueKind.Object && info.TryGetProperty("title", out var title) ? title.GetString() : null,
             info.ValueKind == JsonValueKind.Object && info.TryGetProperty("version", out var label) ? label.GetString() : null,
             document,
-            endpoints), issues);
+            endpoints,
+            rewritten), issues);
     }
 
     // Swagger 2.0 marks each form field as required, not the body. The library keeps that on the converted schema only, and
@@ -128,7 +132,8 @@ public static partial class SpecDocument
     // The YAML reader recurses once per nesting level, so a deep document overflows the stack and ends the process, and it
     // copies every alias, so a few hundred bytes of nested aliases take gigabytes. SharpYaml's event stream does neither,
     // so both are measured on it before parsing. A syntax error throws here and is reported like the parser's own.
-    private static string? YamlLimitError(string text)
+    // rewritten gets what ParsedSpec.Rewritten holds, which only the source text still shows.
+    private static string? YamlLimitError(string text, Dictionary<string, string> rewritten)
     {
         var parser = SharpYaml.Parser.CreateParser(new StringReader(text));
         var open = new Stack<(string? Anchor, long Start)>();
@@ -149,6 +154,8 @@ public static partial class SpecDocument
                     nodes++;
                     if (scalar.Anchor is { } anchor)
                         sizes[anchor] = 1;
+                    if (scalar.Style == SharpYaml.ScalarStyle.Plain && Stored(scalar.Value) is { } stored && stored != scalar.Value)
+                        rewritten.TryAdd(stored, scalar.Value);
                     break;
                 case SequenceStart or MappingStart:
                     open.Push((((NodeEvent)parser.Current).Anchor, nodes++));
@@ -166,6 +173,11 @@ public static partial class SpecDocument
         }
         return null;
     }
+
+    // How the library stores an unquoted number or boolean; null for other text.
+    private static string? Stored(string plain) =>
+        decimal.TryParse(plain, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number.ToString(CultureInfo.InvariantCulture)
+            : bool.TryParse(plain, out var flag) ? (flag ? "true" : "false") : null;
 
     // The serialized document reports the library's version, so the declared one is read from the source text.
     private static string? SourceVersion(string text)
