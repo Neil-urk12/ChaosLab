@@ -1,10 +1,12 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Backend.Features.ApiSpecs;
 
-// A schema's example value: its own example, default, first `examples` item or first enum value. A schema without one takes
-// it from its parts: an object from its required properties, an array from its items. Every value comes from the spec, so one
-// required property without any leaves the whole schema without an example; nothing is made up (PROJECT.md 26).
+// A schema's example value: its const, or its own example, default, first `examples` item or first enum value. A schema
+// without one takes it from its parts: an object from its required properties, an array from its items. Every value comes
+// from the spec, so one required property without any leaves the whole schema without an example; nothing is made up
+// (PROJECT.md 26).
 public sealed class SchemaExample
 {
     // A schema that refers to itself would never end.
@@ -35,6 +37,40 @@ public sealed class SchemaExample
     }
 
     public static JsonElement? Of(JsonElement root, JsonElement schema) => new SchemaExample(root).Value([new(schema)], 0);
+
+    // An example as the schema's types want it: YAML reads an unquoted 6004 as a number, so where only text is allowed it is
+    // turned back. Each number or boolean that was turned is added to asText. Past the budget the rest stays as it is.
+    public static JsonElement Fit(JsonElement root, JsonElement schema, JsonElement value, List<string>? asText = null) =>
+        new SchemaExample(root).Fit([new(schema)], value, asText ?? []);
+
+    private JsonElement Fit(IEnumerable<Part> sources, JsonElement value, List<string> asText)
+    {
+        var schemas = Parts(sources).Parts.Select(part => part.Schema).ToList();
+        var before = asText.Count;
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False when schemas.Any(schema => Types(schema) is ["string"]):
+                asText.Add(value.GetRawText());
+                return JsonSerializer.SerializeToElement(value.GetRawText());
+            case JsonValueKind.Object:
+                var fields = value.EnumerateObject().Select(field => KeyValuePair.Create(field.Name, Fit(
+                    schemas.Where(schema => schema.TryGetProperty("properties", out var properties) && Has(properties, field.Name))
+                        .Select(schema => new Part(schema.GetProperty("properties").GetProperty(field.Name))), field.Value, asText))).ToList();
+                return asText.Count == before ? value : JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement>(fields), Deep);
+            case JsonValueKind.Array:
+                var each = schemas.Where(schema => schema.TryGetProperty("items", out _)).Select(schema => new Part(schema.GetProperty("items"))).ToList();
+                var items = value.EnumerateArray().Select(item => Fit(each, item, asText)).ToList();
+                return asText.Count == before ? value : JsonSerializer.SerializeToElement(items, Deep);
+            default:
+                return value;
+        }
+    }
+
+    // The types a schema allows beside null.
+    private static string[] Types(JsonElement schema) =>
+        !schema.TryGetProperty("type", out var type) ? []
+            : (type.ValueKind == JsonValueKind.Array ? type.EnumerateArray() : Enumerable.Repeat(type, 1))
+                .Where(name => name.ValueKind == JsonValueKind.String).Select(name => name.GetString()!).Where(name => name != "null").ToArray();
 
     // sources: every schema for the same value, most specific first.
     private JsonElement? Value(IEnumerable<Part> sources, int depth)
@@ -183,6 +219,8 @@ public sealed class SchemaExample
 
     private static IEnumerable<JsonElement> Values(JsonElement schema)
     {
+        if (Const(schema) is { } only)
+            yield return only;
         if (schema.TryGetProperty("example", out var value))
             yield return value;
         if (schema.TryGetProperty("default", out value))
@@ -191,10 +229,31 @@ public sealed class SchemaExample
             yield return listed;
     }
 
+    // The OpenAPI library stores every const as text: 1 as "1" and true as "True". The schema's type says what it was. Without
+    // one, a text that could also be a number or a boolean has no certain value.
+    private static JsonElement? Const(JsonElement schema)
+    {
+        if (!schema.TryGetProperty("const", out var value) || value.ValueKind != JsonValueKind.String)
+            return schema.TryGetProperty("const", out value) ? value : null;
+        var text = value.GetString()!;
+        var types = Types(schema);
+        if (types is ["string"])
+            return value;
+        var isNumber = decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number);
+        var isBoolean = bool.TryParse(text, out var flag);
+        return types switch
+        {
+            ["integer" or "number"] => isNumber ? JsonSerializer.SerializeToElement(number) : null,
+            ["boolean"] => isBoolean ? JsonSerializer.SerializeToElement(flag) : null,
+            _ => isNumber || isBoolean ? null : value
+        };
+    }
+
     private bool Allows(JsonElement schema, JsonElement value) =>
         (!schema.TryGetProperty("enum", out var list) || list.ValueKind != JsonValueKind.Array
             || list.EnumerateArray().Any(item => --budget >= 0 && JsonElement.DeepEquals(item, value)))
-        && (!schema.TryGetProperty("const", out var only) || JsonElement.DeepEquals(only, value));
+        // As text, which is how a const is stored; ToString writes a boolean the same way, as "True".
+        && (!schema.TryGetProperty("const", out var only) || only.ToString() == value.ToString());
 
     private static IEnumerable<JsonProperty> Fields(JsonElement? value) =>
         value is { ValueKind: JsonValueKind.Object } found ? found.EnumerateObject() : [];

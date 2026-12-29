@@ -7,6 +7,20 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- A schema's `const` was used as its value, which is how FastAPI writes a field typed
+  `Literal["card"]`. Before, a body with such a required field was reported as missing and
+  had to be entered by hand. "Draft from schema" used it too.
+
+### Fixed
+
+- Numbers and booleans in the spec's examples were sent as text where the schema only
+  allowed text. YAML reads an unquoted `example: 6004` as a number, so a zip code went out
+  as `6004` instead of `"6004"`, and a target that checked types rejected every request.
+  Import warned when the value had also lost characters, such as `0917`, which YAML reads
+  as 917.
+
 ## [0.9.0] - 2026-12-29
 
 **Before upgrading:** if a project has two global headers whose names differ only by case, such as

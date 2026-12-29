@@ -119,8 +119,9 @@ public static class ImportSpec
         // Warnings, not errors (NEI-58): an included endpoint the runner can't fill fails every scenario until values are saved.
         foreach (var endpoint in parsed.Endpoints.Where(endpoint => endpoint.Testing == EndpointTesting.Included))
         {
-            var missing = TestValues.Fill(parsed.Document.RootElement, endpoint.Parameters.RootElement,
-                endpoint.RequestBodySchema?.RootElement, endpoint.TestValues?.RootElement).Missing;
+            var filled = TestValues.Fill(parsed.Document.RootElement, endpoint.Parameters.RootElement,
+                endpoint.RequestBodySchema?.RootElement, endpoint.TestValues?.RootElement);
+            var missing = filled.Missing;
             var fillable = missing.Where(label => label != TestValues.UnsendableBodyLabel).ToList();
             var location = $"paths.{endpoint.Path}.{endpoint.HttpMethod.ToLowerInvariant()}";
             if (fillable.Count > 0)
@@ -129,6 +130,11 @@ public static class ImportSpec
                     + $"{(fillable.Count == 1 ? "has" : "have")} no example in the spec. Enter test values on the endpoint list."));
             if (fillable.Count < missing.Count)
                 issues.Add(new(IssueSeverity.Warning, location, $"{endpoint.HttpMethod} {endpoint.Path} can't be run: {TestValues.UnsendableBody}"));
+            foreach (var sent in filled.AsText.Distinct())
+                if (parsed.Rewritten.TryGetValue(sent, out var written))
+                    issues.Add(new(IssueSeverity.Warning, location,
+                        $"{endpoint.HttpMethod} {endpoint.Path} sends \"{sent}\" where the spec has {written}. Without quotes, YAML reads it as "
+                        + $"{(sent is "true" or "false" ? "a boolean" : "a number")}. Put quotes around it in the spec, or enter a test value."));
         }
 
         var spec = new ApiSpec

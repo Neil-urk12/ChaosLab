@@ -493,6 +493,39 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Import_warns_when_an_unquoted_example_lost_digits_the_field_needs()
+    {
+        const string phones = """
+            openapi: 3.0.3
+            info: {title: Phones, version: "1.0"}
+            paths:
+              /phones:
+                post:
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema:
+                          type: object
+                          required: [phone, zip, count]
+                          properties:
+                            phone: {type: string, example: 0917}
+                            zip: {type: string, example: 6004}
+                            count: {type: integer, example: 02}
+                  responses: {"200": {description: ok}}
+            """;
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var factory = new BackendFactory(database);
+        using var client = await TestAuth.SignedInAdminAsync(factory, TestAuth.ValidAdmin());
+        var projectId = await CreateProjectAsync(client);
+        var import = await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new { source = "Paste", content = phones });
+        // 6004 is the same as text, and a number field loses nothing.
+        var warning = Assert.Single((await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues);
+        Assert.Equal("paths./phones.post", warning.Location);
+        Assert.StartsWith("POST /phones sends \"917\" where the spec has 0917.", warning.Message);
+    }
+
+    [Fact]
     public async Task Form_bodies_take_test_values_unless_a_file_is_required()
     {
         const string forms = """

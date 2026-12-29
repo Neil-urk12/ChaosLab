@@ -133,6 +133,73 @@ public sealed class SchemaExampleTests
         Assert.Equal([TestValues.BodyLabel], filled.Missing);
     }
 
+    [Theory]
+    // YAML reads an unquoted 6004 as a number. A field that only takes text gets it as text, wherever its type is declared.
+    [InlineData("""{type: object, required: [zip], properties: {zip: {type: string, example: 6004}}}""", """{"zip":"6004"}""")]
+    [InlineData("""{type: object, required: [a, b], properties: {a: {type: string, enum: [1, 2]}, b: {type: ["string", "null"], default: true}}}""",
+        """{"a":"1","b":"true"}""")]
+    [InlineData("""{type: object, required: [name], properties: {name: {$ref: "#/components/schemas/City", example: 1.50}}}""", """{"name":"1.50"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {anyOf: [{type: string}, {type: "null"}], examples: [5]}}}""", """{"a":"5"}""")]
+    [InlineData("""{type: array, items: {type: string, example: 5}}""", """["5"]""")]
+    // Also inside an example for the whole body.
+    [InlineData("""{allOf: [{$ref: "#/components/schemas/Address"}], example: {city: 1, zip: 6004, other: 3}}""", """{"city":"1","zip":"6004","other":3}""")]
+    [InlineData("""{type: array, items: {$ref: "#/components/schemas/Address"}, example: [{city: Cebu, zip: 6004}]}""", """[{"city":"Cebu","zip":"6004"}]""")]
+    // A number stays one where the schema takes numbers, or doesn't say.
+    [InlineData("""{type: object, example: {a: 1}, properties: {a: {type: [string, integer]}}}""", """{"a":1}""")]
+    [InlineData("""{type: object, example: {a: 1}, properties: {a: {oneOf: [{type: string}, {type: integer}]}}}""", """{"a":1}""")]
+    [InlineData("""{type: object, example: {a: 1, b: null}, properties: {a: {type: integer}, b: {type: [string, "null"]}}}""", """{"a":1,"b":null}""")]
+    public async Task Sends_an_unquoted_number_as_text_where_the_schema_takes_only_text(string schema, string expected) =>
+        Assert.Equal(expected, JsonSerializer.Serialize((await FillAsync(schema)).Body));
+
+    [Theory]
+    [InlineData("""{type: object, required: [type, a], properties: {type: {type: string, const: card}, a: {type: string, examples: [x]}}}""",
+        """{"type":"card","a":"x"}""")]
+    // The spec is stored with every const as text, so the type says what it was.
+    [InlineData("""{type: object, required: [a, b, c, d], properties: {a: {type: integer, const: 1}, b: {type: number, const: 1.5}, c: {type: boolean, const: true}, d: {type: string, const: "1"}}}""",
+        """{"a":1,"b":1.5,"c":true,"d":"1"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {const: card}}}""", """{"a":"card"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: card, example: cash}}}""", """{"a":"card"}""")]
+    [InlineData("""{allOf: [{type: object, required: [n], properties: {n: {type: integer, enum: [1, 2]}}}, {properties: {n: {const: 2}}}]}""", """{"n":2}""")]
+    public async Task Uses_a_const(string schema, string expected) =>
+        Assert.Equal(expected, JsonSerializer.Serialize((await FillAsync(schema)).Body));
+
+    [Fact]
+    public async Task A_const_that_could_be_text_or_a_number_is_left_to_the_user() =>
+        Assert.Equal([TestValues.BodyLabel], (await FillAsync("""{type: object, required: [a], properties: {a: {const: 5}}}""")).Missing);
+
+    [Fact]
+    public async Task Reports_the_numbers_it_sends_as_text_unless_a_saved_value_replaces_them()
+    {
+        var (spec, _) = await SpecDocument.ReadAsync("""
+            openapi: 3.0.3
+            info: {title: Phones, version: "1"}
+            paths:
+              /phones:
+                post:
+                  parameters:
+                    - {name: area, in: query, required: true, example: 032, schema: {type: string}}
+                    - {name: page, in: query, required: true, example: 01, schema: {type: integer}}
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: {type: object, properties: {phone: {type: string}, alt: {type: string}}}
+                        example: {phone: +63917, alt: "0917"}
+                  responses: {"200": {description: ok}}
+            """, CancellationToken.None);
+        var endpoint = Assert.Single(spec!.Endpoints);
+        TestValues.Filled Fill(string? saved) => TestValues.Fill(spec.Document.RootElement, endpoint.Parameters.RootElement,
+            endpoint.RequestBodySchema!.RootElement, saved is null ? null : JsonDocument.Parse(saved).RootElement);
+
+        var filled = Fill(null);
+        Assert.Equal(["32", "1"], filled.Parameters.Select(parameter => parameter.Value));
+        Assert.Equal("""{"phone":"63917","alt":"0917"}""", JsonSerializer.Serialize(filled.Body));
+        Assert.Equal(["32", "63917"], filled.AsText);
+        Assert.Equal(["+63917", "032", "01"], new[] { "63917", "32", "1" }.Select(stored => spec.Rewritten[stored]));
+        Assert.Equal(3, spec.Rewritten.Count);
+        Assert.Empty(Fill("""{"parameters": {"query:area": "032"}, "body": {"phone": "+63917"}}""").AsText);
+    }
+
     [Fact]
     public async Task Builds_a_body_from_property_examples_in_OpenAPI_3_0_too()
     {

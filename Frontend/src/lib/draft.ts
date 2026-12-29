@@ -1,11 +1,12 @@
 // "Draft from schema" for the test-values body editor (PROJECT.md 26): a value that follows a JSON schema, for the
 // user to review and save. Never sent until saved. Fills required properties only; each value is the schema's
-// example, then examples[0] (OpenAPI 3.1), then enum[0], then default, then a placeholder for its format, then one for
-// its type.
+// const, then its example, then examples[0] (OpenAPI 3.1), then enum[0], then default, then a placeholder for its format,
+// then one for its type.
 type Schema = {
 	$ref?: string;
 	type?: string | string[];
 	format?: string;
+	const?: string | null;
 	example?: unknown;
 	examples?: unknown[];
 	enum?: unknown[];
@@ -38,17 +39,30 @@ export function draftFromSchema(schema: unknown, schemas: Record<string, unknown
 	return draft(schema as Schema, schemas ?? {}, []);
 }
 
+const types = (schema: Schema) => [schema.type ?? []].flat().filter((type) => type !== 'null');
+const isText = (schema: Schema) => types(schema).join() === 'string';
+
+// The spec is stored with every const as text: 1 as "1" and true as "True". The type says what it was.
+function constant(schema: Schema): unknown {
+	if (typeof schema.const !== 'string') return schema.const;
+	const type = types(schema).join();
+	if (type === 'integer' || type === 'number') return Number(schema.const);
+	return type === 'boolean' ? schema.const.toLowerCase() === 'true' : schema.const;
+}
+
 function draft(schema: Schema | undefined, schemas: Record<string, unknown>, seen: string[]): unknown {
 	if (!schema || typeof schema !== 'object') return null;
 	// Before the $ref: OpenAPI 3.1 allows these beside one, where they are about this use of the schema. A null there only
 	// says that the value may be left out, so the $ref still decides.
 	const given = [
+		constant(schema),
 		schema.example,
 		...(Array.isArray(schema.examples) ? schema.examples : []),
 		...(schema.enum ?? []),
 		schema.default
 	].find((value) => value !== undefined && !(schema.$ref && value === null));
-	if (given !== undefined) return given;
+	// YAML reads an unquoted 6004 as a number, also where the field only takes text.
+	if (given !== undefined) return isText(schema) && ['number', 'boolean'].includes(typeof given) ? String(given) : given;
 	if (schema.$ref) {
 		const name = schema.$ref.startsWith('#/components/schemas/') ? schema.$ref.split('/').pop()! : null;
 		// A schema that contains itself stops at null instead of recursing forever.

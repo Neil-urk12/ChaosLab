@@ -66,6 +66,16 @@ describe('draftFromSchema', () => {
 		expect(draftFromSchema({ type: 'string', examples: [] })).toBe('string');
 	});
 
+	it('uses a const, stored as text, in the type of its field, and writes numbers as text where only text fits', () => {
+		expect(draftFromSchema({ type: 'string', const: 'card', example: 'cash' })).toBe('card');
+		expect(draftFromSchema({ type: 'string', const: '1' })).toBe('1');
+		expect(draftFromSchema({ type: ['integer', 'null'], const: '1' })).toBe(1);
+		expect(draftFromSchema({ type: 'boolean', const: 'False' })).toBe(false);
+		expect(draftFromSchema({ type: 'string', example: 6004 })).toBe('6004');
+		expect(draftFromSchema({ type: ['string', 'null'], enum: [true] })).toBe('true');
+		expect(draftFromSchema({ type: ['string', 'integer'], example: 6004 })).toBe(6004);
+	});
+
 	it('stops at a schema that refers to itself and at refs it cannot resolve', () => {
 		const schemas = {
 			Node: { type: 'object', required: ['child'], properties: { child: { $ref: '#/components/schemas/Node' } } }
