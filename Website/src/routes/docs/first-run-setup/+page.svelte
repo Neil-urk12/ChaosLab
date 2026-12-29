@@ -65,6 +65,6 @@
 	<a href={`${repoUrl}/tree/develop/examples/demo-api`}>demo API</a> in the repository: a small
 	FastAPI orders service with a few weak spots left in on purpose, so a first run has something to
 	find. Run it on your own machine only. ChaosLab in a container can't reach
-	<code>127.0.0.1</code> on your machine, so run ChaosLab from source for it, or use your machine's
-	address as the container sees it.
+	<code>127.0.0.1</code> on your machine, so its README shows how to run the demo in a container on
+	ChaosLab's network.
 </p>

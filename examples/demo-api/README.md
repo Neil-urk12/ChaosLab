@@ -30,9 +30,28 @@ Use another port with `--port` and set `PORT` to the same value, so the spec's s
    **Forbidden**, so it sends the account without access. To test the dependency too, see below.
 5. Start a run.
 
-ChaosLab in a container (the release `compose.yaml` or `make up`) can't reach `127.0.0.1` on your machine. Run
-ChaosLab from source with `make start` instead, or use your machine's address as seen from the container, such as
-`http://host.containers.internal:8090` under Podman.
+These steps are for ChaosLab from source (`make start`). If yours runs in a container, start the demo as the next
+section shows.
+
+### When ChaosLab runs in a container
+
+ChaosLab in a container (the release `compose.yaml` or `make up`) can't reach `127.0.0.1` on your machine. Run the demo
+in a container on the same network instead of with `uvicorn` above. From `examples/demo-api`:
+
+```sh
+docker run --rm --name demo-api --network chaoslab_default -p 127.0.0.1:8090:8090 \
+  -v "${PWD}:/demo:ro,z" -w /demo docker.io/library/python:3.13-slim \
+  sh -c "pip install -r requirements.txt && uvicorn main:app --host 0.0.0.0 --port 8090"
+```
+
+With Podman, use `podman` instead of `docker`. `chaoslab_default` is the network of the release `compose.yaml`; for
+`make up` it is `podman-default-kube-network`.
+
+Then follow the steps above with `http://demo-api:8090` in place of `http://127.0.0.1:8090`, for the spec's URL and the
+base URL. Swagger UI is still at http://127.0.0.1:8090/docs on your machine.
+
+Don't use `host.containers.internal`. With rootless Podman 5.3 or later it is 169.254.1.2, a link-local address, and
+ChaosLab blocks those on purpose because cloud metadata services use them.
 
 ### Testing the dependency path
 
@@ -43,6 +62,9 @@ To let ChaosLab cut it:
 2. Copy the simulator address shown under it, and restart the demo with that address as its rates service:
    `RATES_URL=http://127.0.0.1:5274/api/simulator/<token> .venv/bin/uvicorn main:app --port 8090`
    (5274 is ChaosLab's backend under `make start`).
+   In a container, set the dependency URL to `http://demo-api:8090/rates-service`, and add
+   `-e RATES_URL=http://chaoslab:8080/api/simulator/<token>` to the `docker run` command, before the image name. For
+   `make up`, the host is `chaoslab-stack` instead of `chaoslab`.
 3. On the **Scenarios** tab, enable the Dependency failure scenario of `GET /orders/{order_id}/quote`. It starts
    disabled because it only works once the demo calls the simulator.
 
@@ -100,10 +122,17 @@ Dependency failure in the dependency path. `--runs 5` repeats each variant, to s
 identical runs, and `--json results.json` keeps every run's categories and findings. Run it against a test
 instance of ChaosLab: it leaves a new project behind each time.
 
-With ChaosLab in a container, pass `--demo-url` with the demo's address as the container sees it, such as
-`http://host.containers.internal:8090` under Podman. The demo then listens on every interface, not only `127.0.0.1`,
-for the length of the check. Under Docker on Linux, the container also needs `host.docker.internal` mapped to the
-host (`--add-host=host.docker.internal:host-gateway`).
+With ChaosLab in a container, run the check in one too, on the same network (see
+[When ChaosLab runs in a container](#when-chaoslab-runs-in-a-container) for the names under Podman and `make up`).
+Stop any other `demo-api` container first. `--demo-url` is the demo's address as ChaosLab sees it, and the demo then
+listens on every interface of its container, not only `127.0.0.1`:
+
+```sh
+docker run --rm --name demo-api --network chaoslab_default -e CHAOSLAB_PASSWORD=... \
+  -v "${PWD}:/demo:ro,z" -w /demo docker.io/library/python:3.13-slim \
+  sh -c "pip install -r requirements.txt && python -u validate_score.py --username <you> \
+    --chaoslab http://chaoslab:8080 --demo-url http://demo-api:8090"
+```
 
 ## Tokens
 
