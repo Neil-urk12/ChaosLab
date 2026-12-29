@@ -39,7 +39,8 @@ public sealed class SchemaExample
     public static JsonElement? Of(JsonElement root, JsonElement schema) => new SchemaExample(root).Value([new(schema)], 0);
 
     // An example as the schema's types want it: YAML reads an unquoted 6004 as a number, so where only text is allowed it is
-    // turned back. Each number or boolean that was turned is added to asText. Past the budget the rest stays as it is.
+    // turned back. Each number or boolean that was turned is added to asText, and so is a const, which was turned when it was
+    // stored. Past the budget the rest stays as it is.
     public static JsonElement Fit(JsonElement root, JsonElement schema, JsonElement value, List<string>? asText = null) =>
         new SchemaExample(root).Fit([new(schema)], value, asText ?? []);
 
@@ -52,6 +53,10 @@ public sealed class SchemaExample
             case JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False when schemas.Any(schema => Types(schema) is ["string"]):
                 asText.Add(value.GetRawText());
                 return JsonSerializer.SerializeToElement(value.GetRawText());
+            case JsonValueKind.String when schemas.Any(schema => Types(schema) is ["string"]
+                && schema.TryGetProperty("const", out var only) && JsonElement.DeepEquals(only, value)):
+                asText.Add(value.GetString()!);
+                return value;
             case JsonValueKind.Object:
                 var fields = value.EnumerateObject().Select(field => KeyValuePair.Create(field.Name, Fit(
                     schemas.Where(schema => schema.TryGetProperty("properties", out var properties) && Has(properties, field.Name))
@@ -221,6 +226,12 @@ public sealed class SchemaExample
     {
         if (Const(schema) is { } only)
             yield return only;
+        foreach (var other in Listed(schema))
+            yield return other;
+    }
+
+    private static IEnumerable<JsonElement> Listed(JsonElement schema)
+    {
         if (schema.TryGetProperty("example", out var value))
             yield return value;
         if (schema.TryGetProperty("default", out value))
@@ -238,7 +249,7 @@ public sealed class SchemaExample
         var text = value.GetString()!;
         var types = Types(schema);
         if (types is ["string"])
-            return value;
+            return TextConst(schema, value);
         var isNumber = decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number);
         var isBoolean = bool.TryParse(text, out var flag);
         return types switch
@@ -247,6 +258,23 @@ public sealed class SchemaExample
             ["boolean"] => isBoolean ? JsonSerializer.SerializeToElement(flag) : null,
             _ => isNumber || isBoolean ? null : value
         };
+    }
+
+    // A text const written without quotes may have lost its form: 0917 is stored as "917" and true as "True". The schema's own
+    // example, default or enum may still show it. If not, a number is used as stored, which import warns about, but "True" is
+    // left to the user, since the spec more likely has true.
+    private static JsonElement? TextConst(JsonElement schema, JsonElement value)
+    {
+        var text = value.GetString()!;
+        if (SpecDocument.Stored(text) is not { } stored)
+            return value;
+        var others = Listed(schema).Where(other => other.ValueKind == JsonValueKind.String).ToList();
+        if (others.Any(other => other.ValueEquals(text)))
+            return value;
+        foreach (var other in others)
+            if (string.Equals(SpecDocument.Stored(other.GetString()!), stored, StringComparison.OrdinalIgnoreCase))
+                return other;
+        return text is "True" or "False" ? null : value;
     }
 
     private bool Allows(JsonElement schema, JsonElement value) =>

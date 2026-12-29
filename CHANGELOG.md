@@ -11,7 +11,8 @@ by date.
 
 - A schema's `const` was used as its value, which is how FastAPI writes a field typed
   `Literal["card"]`. Before, a body with such a required field was reported as missing and
-  had to be entered by hand. "Draft from schema" used it too.
+  had to be entered by hand. "Draft from schema" used it too. An unquoted `const: true` on a
+  text field was still left to the user, because its text could not be told for certain.
 
 ### Fixed
 
@@ -19,7 +20,7 @@ by date.
   allowed text. YAML reads an unquoted `example: 6004` as a number, so a zip code went out
   as `6004` instead of `"6004"`, and a target that checked types rejected every request.
   Import warned when the value had also lost characters, such as `0917`, which YAML reads
-  as 917.
+  as 917. "Draft from schema" wrote text in the same places.
 
 ## [0.9.0] - 2026-12-29
 

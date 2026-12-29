@@ -21,7 +21,8 @@ public static class TestValues
     public sealed record BodyInput(string ContentType, JsonElement? Schema, bool Required, bool HasExample);
 
     // Missing holds labels such as path parameter "id" or request body. Inputs and BodyInput are what Inputs returned. AsText
-    // holds the numbers and booleans in the spec's examples that are sent as text, because their schema only allows that.
+    // holds the numbers and booleans in the spec's examples that are sent as text, because their schema only allows that,
+    // and the text consts, which are stored as text even when the spec has a number.
     public sealed record Filled(List<(Input Input, string Value)> Parameters, string? ContentType, JsonElement? Body, List<string> Missing,
         List<Input> Inputs, BodyInput? BodyInput, List<string> AsText);
 
