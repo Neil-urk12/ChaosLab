@@ -76,6 +76,36 @@ describe('draftFromSchema', () => {
 		expect(draftFromSchema({ type: ['string', 'integer'], example: 6004 })).toBe(6004);
 	});
 
+	it('writes numbers as text wherever the text type is declared, as the runner does', () => {
+		const schemas = {
+			City: { type: 'string' },
+			Address: { type: 'object', required: ['zip'], properties: { zip: { type: 'string' }, floor: { type: 'integer' } } }
+		};
+		const address = { $ref: '#/components/schemas/Address' };
+		const field = (a: unknown) => draftFromSchema({ type: 'object', required: ['a'], properties: { a } }, schemas);
+		expect(field({ $ref: '#/components/schemas/City', example: 6004 })).toEqual({ a: '6004' });
+		expect(field({ allOf: [{ $ref: '#/components/schemas/City' }], example: 6004 })).toEqual({ a: '6004' });
+		expect(field({ anyOf: [{ type: 'string' }, { type: 'null' }], examples: [6004] })).toEqual({ a: '6004' });
+		expect(field({ anyOf: [{ type: 'string' }, { type: 'integer' }], example: 6004 })).toEqual({ a: 6004 });
+		// Inside an example for a whole object or list, also when another part of an allOf declares the field.
+		expect(draftFromSchema({ ...address, example: { zip: 6004, floor: 2, other: 3, gone: null } }, schemas)).toEqual({
+			zip: '6004',
+			floor: 2,
+			other: 3,
+			gone: null
+		});
+		expect(draftFromSchema({ type: 'array', items: address, example: [{ zip: 6004 }] }, schemas)).toEqual([{ zip: '6004' }]);
+		expect(draftFromSchema({ allOf: [address, { type: 'object', example: { zip: 6004 } }] }, schemas)).toEqual({ zip: '6004' });
+	});
+
+	it('writes a text const as the spec has it when it was stored in another form', () => {
+		expect(draftFromSchema({ type: 'string', const: '917', example: '0917' })).toBe('0917');
+		expect(draftFromSchema({ type: 'string', const: '917' })).toBe('917');
+		expect(draftFromSchema({ type: 'string', const: '1', enum: ['01', '1'] })).toBe('1');
+		expect(draftFromSchema({ type: 'string', const: 'True', default: 'true' })).toBe('true');
+		expect(draftFromSchema({ type: 'string', const: 'False' })).toBe('false');
+	});
+
 	it('stops at a schema that refers to itself and at refs it cannot resolve', () => {
 		const schemas = {
 			Node: { type: 'object', required: ['child'], properties: { child: { $ref: '#/components/schemas/Node' } } }

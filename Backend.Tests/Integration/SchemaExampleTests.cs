@@ -160,12 +160,26 @@ public sealed class SchemaExampleTests
     [InlineData("""{type: object, required: [a], properties: {a: {const: card}}}""", """{"a":"card"}""")]
     [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: card, example: cash}}}""", """{"a":"card"}""")]
     [InlineData("""{allOf: [{type: object, required: [n], properties: {n: {type: integer, enum: [1, 2]}}}, {properties: {n: {const: 2}}}]}""", """{"n":2}""")]
+    // Written without quotes, 0917 is stored as "917" and true as "True". The field's own values may show what was meant.
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: 0917, example: "0917"}}}""", """{"a":"0917"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: true, default: "true"}}}""", """{"a":"true"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: false, enum: ["false"]}}}""", """{"a":"false"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: true, example: true}}}""", """{"a":"true"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: "true"}}}""", """{"a":"true"}""")]
+    [InlineData("""{type: object, required: [a], properties: {a: {type: string, const: "1", enum: ["01", "1"]}}}""", """{"a":"1"}""")]
     public async Task Uses_a_const(string schema, string expected) =>
         Assert.Equal(expected, JsonSerializer.Serialize((await FillAsync(schema)).Body));
 
+    [Theory]
+    [InlineData("{const: 5}")]
+    // Stored as "True", which is most likely not what the spec has.
+    [InlineData("{type: string, const: true}")]
+    public async Task A_const_without_a_certain_value_is_left_to_the_user(string schema) =>
+        Assert.Equal([TestValues.BodyLabel], (await FillAsync($"{{type: object, required: [a], properties: {{a: {schema}}}}}")).Missing);
+
     [Fact]
-    public async Task A_const_that_could_be_text_or_a_number_is_left_to_the_user() =>
-        Assert.Equal([TestValues.BodyLabel], (await FillAsync("""{type: object, required: [a], properties: {a: {const: 5}}}""")).Missing);
+    public async Task Reports_a_text_const_that_may_have_lost_characters() =>
+        Assert.Equal(["917"], (await FillAsync("""{type: object, required: [a, b], properties: {a: {type: string, const: 0917}, b: {type: string, const: 0918, example: "0918"}}}""")).AsText);
 
     [Fact]
     public async Task Reports_the_numbers_it_sends_as_text_unless_a_saved_value_replaces_them()

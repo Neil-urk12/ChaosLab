@@ -36,16 +36,73 @@ const FORMATS: Record<string, unknown> = {
 
 // schemas: components.schemas, which "#/components/schemas/Name" refers to.
 export function draftFromSchema(schema: unknown, schemas: Record<string, unknown> | null = null): unknown {
-	return draft(schema as Schema, schemas ?? {}, []);
+	return fit([schema as Schema], draft(schema as Schema, schemas ?? {}, []), schemas ?? {});
 }
 
 const types = (schema: Schema) => [schema.type ?? []].flat().filter((type) => type !== 'null');
 const isText = (schema: Schema) => types(schema).join() === 'string';
 
+// The schemas and what they are built on, as SchemaExample.Parts on the backend reads them: a $ref's target, the parts of an
+// allOf, and a single option beside null.
+function parts(sources: (Schema | undefined)[], schemas: Record<string, unknown>): Schema[] {
+	const found = new Set<Schema>();
+	const add = (schema: Schema | undefined) => {
+		if (!schema || typeof schema !== 'object' || found.has(schema)) return;
+		found.add(schema);
+		const name = schema.$ref?.startsWith('#/components/schemas/') ? schema.$ref.split('/').pop()! : null;
+		if (name && Object.hasOwn(schemas, name)) add(schemas[name] as Schema);
+		schema.allOf?.forEach(add);
+		for (const choice of [schema.anyOf, schema.oneOf]) {
+			const options = choice?.filter((option) => option.type !== 'null') ?? [];
+			if (options.length === 1) add(options[0]);
+		}
+	};
+	sources.forEach(add);
+	return [...found];
+}
+
+// YAML reads an unquoted 6004 as a number, also where the field only takes text. A saved body is sent as it is, so the draft
+// writes it as text, as SchemaExample.Fit does for the values that come straight from the spec.
+function fit(sources: (Schema | undefined)[], value: unknown, schemas: Record<string, unknown>): unknown {
+	if (value === null || typeof value === 'string') return value;
+	const all = parts(sources, schemas);
+	if (typeof value !== 'object') return all.some(isText) ? String(value) : value;
+	if (Array.isArray(value)) {
+		const items = all.map((schema) => schema.items);
+		return value.map((item) => fit(items, item, schemas));
+	}
+	return Object.fromEntries(
+		Object.entries(value).map(([name, field]) => {
+			const declared = all.map((schema) =>
+				schema.properties && Object.hasOwn(schema.properties, name) ? schema.properties[name] : undefined
+			);
+			return [name, fit(declared, field, schemas)];
+		})
+	);
+}
+
+// How an unquoted number or boolean is stored, without its case; null for other text.
+function stored(text: string): string | null {
+	if (/^(true|false)$/i.test(text)) return text.toLowerCase();
+	return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text) ? text.replace(/^\+/, '').replace(/^(-?)0+(?=\d)/, '$1') : null;
+}
+
+// A text const written without quotes may have lost its form: 0917 is stored as "917" and true as "True". The schema's own
+// example, default or enum may still show it.
+function textConstant(schema: Schema, text: string): string {
+	const plain = stored(text);
+	const others = [schema.example, schema.default, ...(schema.examples ?? []), ...(schema.enum ?? [])].filter(
+		(value) => typeof value === 'string'
+	);
+	if (plain === null || others.includes(text)) return text;
+	return others.find((other) => stored(other) === plain) ?? (/^(True|False)$/.test(text) ? plain : text);
+}
+
 // The spec is stored with every const as text: 1 as "1" and true as "True". The type says what it was.
 function constant(schema: Schema): unknown {
 	if (typeof schema.const !== 'string') return schema.const;
 	const type = types(schema).join();
+	if (type === 'string') return textConstant(schema, schema.const);
 	if (type === 'integer' || type === 'number') return Number(schema.const);
 	return type === 'boolean' ? schema.const.toLowerCase() === 'true' : schema.const;
 }
@@ -61,8 +118,7 @@ function draft(schema: Schema | undefined, schemas: Record<string, unknown>, see
 		...(schema.enum ?? []),
 		schema.default
 	].find((value) => value !== undefined && !(schema.$ref && value === null));
-	// YAML reads an unquoted 6004 as a number, also where the field only takes text.
-	if (given !== undefined) return isText(schema) && ['number', 'boolean'].includes(typeof given) ? String(given) : given;
+	if (given !== undefined) return fit([schema], given, schemas);
 	if (schema.$ref) {
 		const name = schema.$ref.startsWith('#/components/schemas/') ? schema.$ref.split('/').pop()! : null;
 		// A schema that contains itself stops at null instead of recursing forever.

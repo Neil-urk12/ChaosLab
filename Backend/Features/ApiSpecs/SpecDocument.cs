@@ -175,7 +175,7 @@ public static partial class SpecDocument
     }
 
     // How the library stores an unquoted number or boolean; null for other text.
-    private static string? Stored(string plain) =>
+    internal static string? Stored(string plain) =>
         decimal.TryParse(plain, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number.ToString(CultureInfo.InvariantCulture)
             : bool.TryParse(plain, out var flag) ? (flag ? "true" : "false") : null;
 

@@ -523,6 +523,16 @@ public sealed class ApiSpecEndpointTests(PostgreSqlFixture postgres)
         var warning = Assert.Single((await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues);
         Assert.Equal("paths./phones.post", warning.Location);
         Assert.StartsWith("POST /phones sends \"917\" where the spec has 0917.", warning.Message);
+
+        // The same for a const, which only OpenAPI 3.1 has.
+        projectId = await CreateProjectAsync(client);
+        import = await client.PostAsJsonAsync($"/api/projects/{projectId}/spec", new
+        {
+            source = "Paste",
+            content = phones.Replace("3.0.3", "3.1.0").Replace("example: 0917", "const: 0917")
+        });
+        warning = Assert.Single((await import.Content.ReadFromJsonAsync<ImportSpec.Report>(Json))!.Issues);
+        Assert.StartsWith("POST /phones sends \"917\" where the spec has 0917.", warning.Message);
     }
 
     [Fact]
