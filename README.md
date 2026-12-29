@@ -182,18 +182,29 @@ chaos/
 │   ├── static/              # Static public assets
 │   ├── package.json         # Frontend dependencies and scripts
 │   └── vite.config.ts       # Vite configuration
+├── Backend.Tests/           # Backend tests (PostgreSQL in Testcontainers)
+├── Mobile/                  # Expo app for viewing results (read-only)
+├── Website/                 # Landing page and docs site
+├── docs/                    # Implementation walkthrough and system reference (HTML)
+├── k6/                      # k6 happy-path test
 ├── examples/demo-api/       # FastAPI demo target with deliberate weak spots, for a first run
+├── compose.yaml             # Runs the release image with PostgreSQL (Docker or Podman Compose)
 ├── backend-pod.yaml         # Kubernetes/Podman pod definition for dev stack
 ├── secret.yaml.example      # Example secrets for database and credentials
 ├── Makefile                 # Developer automation commands
 ├── PROJECT.md               # Full architecture design & project specification
 ├── FeaturesFlow.md          # End-to-end user experience and feature flow
+├── CHANGELOG.md             # Changes in each release
 └── README.md                # Project overview and quickstart guide
 ```
 
 ---
 
 ## Getting Started
+
+To use ChaosLab without working on its code, install the release image as the
+[Installation page](https://neil-urk12.github.io/ChaosLab/docs/installation) describes. The steps below run it from
+source.
 
 ### Prerequisites
 
@@ -352,12 +363,16 @@ left in on purpose, so the run has something to find. See [`examples/demo-api/RE
 | `make up` | Start the Podman pod stack (`chaoslab-stack`) |
 | `make down` | Stop and delete the pod stack (keeps database data) |
 | `make restart` | Restart the pod stack (`make down && make up`) |
+| `make start` | Run the backend and the frontend development server from source, against the pod's database |
+| `make dev-be` | Run only the backend from source, on port 5274 |
 | `make dev-fe` | Launch the SvelteKit frontend development server |
+| `make dev-mobile` | Run the mobile viewer's Expo development server |
+| `make migrate` | Apply database migrations to the database in `Backend/.env.local` |
 | `make ps` | List status of active pods and containers |
 | `make logs` | Stream logs for all containers in `chaoslab-stack` |
 | `make logs-backend`| Stream logs specifically from the backend container |
 | `make logs-db` | Stream logs specifically from the PostgreSQL container |
-| `make clean-data` | Stop the stack and delete persistent PostgreSQL data |
+| `make clean-data` | Stop the stack and delete its PostgreSQL data and PDF reports |
 
 ---
 
@@ -373,5 +388,5 @@ left in on purpose, so the run has something to find. See [`examples/demo-api/RE
 ## Project Documentation
 
 For in-depth specifications and design details:
-- [PROJECT.md](file:///home/imisenak/Documents/Capstonks/chaos/PROJECT.md): Full project specification, design decisions, primitives, resilience scoring, and long-term roadmap.
-- [FeaturesFlow.md](file:///home/imisenak/Documents/Capstonks/chaos/FeaturesFlow.md): Detailed user flows, system interactions, and web/mobile journey specifications.
+- [PROJECT.md](PROJECT.md): Full project specification, design decisions, primitives, resilience scoring, and long-term roadmap.
+- [FeaturesFlow.md](FeaturesFlow.md): Detailed user flows, system interactions, and web/mobile journey specifications.
