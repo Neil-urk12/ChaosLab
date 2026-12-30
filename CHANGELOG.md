@@ -27,6 +27,11 @@ by date.
   network, left the start screen on a spinner for a minute or two, and a sign-in to it kept
   "Change server" disabled for as long.
 
+- Signing in on the web over plain HTTP said the browser did not keep the sign-in cookie,
+  and to open ChaosLab over HTTPS, or on localhost in Chrome, Edge or Firefox. This
+  happens at a LAN address, or in Safari on localhost. Before, it said to check that the
+  server was running, although the server had answered.
+
 ## [0.9.0] - 2026-12-29
 
 **Before upgrading:** if a project has two global headers whose names differ only by case, such as
