@@ -48,8 +48,11 @@
       ? page.url.pathname === "/"
       : page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
 
+  // Linked from the user's name and initials rather than listed in the sidebar.
+  const account = { href: "/account", label: "Account" };
+
   const current = $derived(
-    sections.flatMap((s) => s.links).find((l) => isActive(l.href)),
+    [...sections.flatMap((s) => s.links), account].find((l) => isActive(l.href)),
   );
 
   const badges: Record<string, number> = $derived({
@@ -137,8 +140,14 @@
       {/each}
     </nav>
 
-    <div
-      class="mt-auto flex items-center gap-3 rounded-lg border border-line px-3 py-3"
+    <a
+      href={account.href}
+      aria-current={isActive(account.href) ? "page" : undefined}
+      title="Account and password"
+      class={[
+        "mt-auto flex items-center gap-3 rounded-lg border border-line px-3 py-3 hover:bg-field",
+        isActive(account.href) && "bg-accent-tint",
+      ]}
     >
       <span
         class="grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint text-[11px] font-semibold text-accent-ink"
@@ -150,7 +159,7 @@
           {data.me.roles[0] ?? data.me.userName}
         </p>
       </div>
-    </div>
+    </a>
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
@@ -223,9 +232,11 @@
               />
             </svg>
           </button>
-          <span
-            class="grid size-8 place-items-center rounded-full bg-accent-tint text-[11px] font-semibold text-accent-ink"
-            title={data.me.displayName}>{initials}</span
+          <a
+            href={account.href}
+            class="grid size-8 place-items-center rounded-full bg-accent-tint text-[11px] font-semibold text-accent-ink hover:ring-1 hover:ring-accent"
+            aria-label="Account"
+            title={data.me.displayName}>{initials}</a
           >
         </div>
       </div>
