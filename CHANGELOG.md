@@ -7,6 +7,8 @@ by date.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
 ### Added
 
 - A schema's `const` was used as its value, which is how FastAPI writes a field typed
@@ -1192,7 +1194,8 @@ If you already upgraded, set the `chaoslab` image in `compose.yaml` to `ghcr.io/
 - Makefile target to run the frontend dev server.
 - EF Core dependency.
 
-[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Neil-urk12/ChaosLab/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Neil-urk12/ChaosLab/compare/v0.6.0...v0.7.0
