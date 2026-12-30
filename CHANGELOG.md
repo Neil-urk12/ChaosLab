@@ -14,6 +14,11 @@ by date.
   had to be entered by hand. "Draft from schema" used it too. An unquoted `const: true` on a
   text field was still left to the user, because its text could not be told for certain.
 
+- An Account page let anyone signed in change their own password, with the current one. It
+  opened from your name in the sidebar or your initials in the top bar. Before, only the
+  required change at first sign-in or after a reset did this, so the SuperAdmin, whose
+  password cannot be reset from Team, had no visible way to change it.
+
 ### Fixed
 
 - Numbers and booleans in the spec's examples were sent as text where the schema only

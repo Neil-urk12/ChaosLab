@@ -138,6 +138,8 @@ Decided (PROJECT.md 26, 21 November 2026). Built: the AGPL-3.0 `LICENSE`; the pu
 3. The backend validates through Identity and updates the account.
 4. The pending-change flag is cleared and the user continues to the dashboard.
 
+A signed-in user can also change their own password at any time on the Account page (`/account`), opened from their name in the sidebar or their initials in the top bar. It asks for the same three values. They stay signed in there, and their other browsers and the mobile app are signed out. It is the only way to change the SuperAdmin's password.
+
 ### 2.4 Logout [Done]
 
 1. The user selects Log out.
