@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import PasswordField from "$lib/components/PasswordField.svelte";
-	import { signInFailureMessage } from "$lib/signin";
+	import { COOKIE_DROPPED_MESSAGE, signInFailureMessage } from "$lib/signin";
 
 	let identifier = $state("");
 	let password = $state("");
@@ -30,6 +30,10 @@
 			}
 
 			const me = await fetch("/api/auth/me");
+			if (me.status === 401) {
+				error = COOKIE_DROPPED_MESSAGE;
+				return;
+			}
 			if (!me.ok) {
 				status = me.status;
 				throw new Error(`Loading the profile failed with ${me.status}`);

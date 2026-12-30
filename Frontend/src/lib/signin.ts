@@ -16,3 +16,8 @@ export function signInFailureMessage(status?: number): string {
 		return `The server hit an error (HTTP ${status}). Try again or check its logs.`;
 	return 'Sign-in failed. Check that the server is running and try again.';
 }
+
+// Shown when the sign-in worked but the request after it was not signed in, so the browser dropped the cookie. The cookie
+// is Secure: Safari refuses it over plain HTTP even on localhost, and every browser refuses it over plain HTTP elsewhere.
+export const COOKIE_DROPPED_MESSAGE =
+	'Your browser did not keep the sign-in cookie. Open ChaosLab over HTTPS, or on localhost in Chrome, Edge or Firefox.';
