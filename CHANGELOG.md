@@ -22,6 +22,11 @@ by date.
   Import warned when the value had also lost characters, such as `0917`, which YAML reads
   as 917. "Draft from schema" wrote text in the same places.
 
+- On mobile, a request that got no answer within 15 seconds counted as an unreachable
+  server. Before, a saved address that dropped packets, such as a LAN address on another
+  network, left the start screen on a spinner for a minute or two, and a sign-in to it kept
+  "Change server" disabled for as long.
+
 ## [0.9.0] - 2026-12-29
 
 **Before upgrading:** if a project has two global headers whose names differ only by case, such as

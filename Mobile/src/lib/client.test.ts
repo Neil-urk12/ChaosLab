@@ -84,6 +84,42 @@ test('each request goes to the server address current at that moment', async () 
   assert.deepEqual(urls, ['http://one:5274/api/projects', 'https://two.example/api/projects', 'https://two.example/api/auth/token']);
 });
 
+test('a request, a refresh and a sign-in give up on a server that never answers, and keep the tokens', async () => {
+  const saved: Tokens = { accessToken: 'old', refreshToken: 'r1' };
+  // Answers 401 to the paths in `answering`, so the request moves on to a refresh, and hangs on every other path.
+  const hangingClient = (answering: string[] = []) => {
+    const state = { tokens: saved as Tokens | null, signedOut: 0, hung: [] as string[] };
+    const fetcher = ((url: string, init: RequestInit) => {
+      const path = url.replace('http://api', '');
+      if (answering.includes(path)) return Promise.resolve(new Response(null, { status: 401 }));
+      state.hung.push(path);
+      // Node's timeout timer does not keep the process alive, unlike a real pending request, so this one does.
+      const alive = setTimeout(() => {}, 5_000);
+      return new Promise((_, reject) =>
+        init.signal!.addEventListener('abort', () => {
+          clearTimeout(alive);
+          reject(init.signal!.reason);
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const store = { get: async () => state.tokens, set: async (next: Tokens | null) => void (state.tokens = next) };
+    return { state, client: createClient(() => 'http://api', store, () => void state.signedOut++, fetcher, 10) };
+  };
+
+  const request = hangingClient();
+  await assert.rejects(request.client.request('/api/auth/me'), { name: 'TimeoutError' });
+  assert.deepEqual(request.state, { tokens: saved, signedOut: 0, hung: ['/api/auth/me'] });
+
+  const refresh = hangingClient(['/api/auth/me']);
+  await assert.rejects(refresh.client.request('/api/auth/me'), { name: 'TimeoutError' });
+  assert.deepEqual(refresh.state, { tokens: saved, signedOut: 0, hung: ['/api/auth/refresh'] });
+
+  const login = hangingClient();
+  const message = await login.client.login('admin', 'secret').then(String, signInErrorMessage);
+  assert.equal(message, 'Could not reach the server. Check your connection and try again.');
+  assert.deepEqual(login.state, { tokens: saved, signedOut: 0, hung: ['/api/auth/token'] });
+});
+
 test('a server address is trimmed, loses trailing slashes, and must be http or https', () => {
   assert.equal(normalizeServerUrl('  http://192.168.1.10:5274/// '), 'http://192.168.1.10:5274');
   assert.equal(normalizeServerUrl('HTTPS://chaos.example/base/'), 'HTTPS://chaos.example/base');
