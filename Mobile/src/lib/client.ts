@@ -48,8 +48,15 @@ export function signInErrorMessage(error: unknown) {
     : 'Could not reach the server. Check your connection and try again.';
 }
 
-// `baseUrl` is read on every request, so a server change takes effect without a new client.
-export function createClient(baseUrl: () => string, store: TokenStore, onSignedOut: () => void, fetcher: typeof fetch = fetch) {
+// `baseUrl` is read on every request, so a server change takes effect without a new client. Requests time out like the
+// probe: a saved address that drops packets would otherwise hang for a minute or two before the phone gives up.
+export function createClient(
+  baseUrl: () => string,
+  store: TokenStore,
+  onSignedOut: () => void,
+  fetcher: typeof fetch = fetch,
+  timeoutMs = 15_000,
+) {
   let refreshing: Promise<Tokens | null> | null = null;
 
   const send = (path: string, method: string, token?: string, body?: unknown) =>
@@ -60,6 +67,7 @@ export function createClient(baseUrl: () => string, store: TokenStore, onSignedO
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
   // Saves the tokens of a successful /token or /refresh answer; null means the credentials were rejected.
