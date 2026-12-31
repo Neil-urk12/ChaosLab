@@ -764,7 +764,7 @@ The first end-to-end milestone (upload a spec, run one latency scenario through 
 
 **Product**
 
-13. Decided: the mobile stack is Expo, and the viewer screens are login, projects, project, run, and scenario and finding detail.
+13. Decided: the mobile stack is Expo, and the viewer screens are login, overview, projects, account, project, run, and scenario and finding detail.
 14. Chart library (ECharts or alternative).
 15. Which research questions and methodology wording to use: the original RQ1 assumes proxy-based injection and should be reworded to evaluate the actual V1 injection mechanisms and their reproduction accuracy.
 
