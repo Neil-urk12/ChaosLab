@@ -19,7 +19,7 @@ export function Project({ project, load }: { project?: ProjectDetail; load: Load
   const runs = project?.recentRuns ?? [];
   const scored = runs.filter((run) => run.score != null).reverse();
   const when = (run: (typeof runs)[number]) => relative(run.completedAt ?? run.createdAt);
-  // Weakest first; an area that was not judged comes last.
+  // Weakest first; an area without a score comes last.
   const areas = areasOf(latest?.breakdown).sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
 
   return (
@@ -99,7 +99,7 @@ function AreaBar({ area: { label, score: value } }: { area: Area }) {
           {label}
         </Txt>
         <Txt size={14} line={20} weight={600} color={tone}>
-          {value == null ? 'Not judged' : score(value)}
+          {value == null ? 'No score' : score(value)}
         </Txt>
       </View>
       <View style={[styles.bar, { backgroundColor: theme.line }]}>

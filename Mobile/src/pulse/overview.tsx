@@ -4,9 +4,11 @@ import { View } from 'react-native';
 import type { Overview as OverviewData } from '@web/api';
 import { dateTime, relative, score, scoreLabel } from '@web/format';
 
+import { pulse } from '@/constants/theme';
 import type { Load } from '@/lib/api';
 import { endpointOf, runRowText, scoreText, scoreTone } from '@/lib/describe';
 import { midSentence, plural } from '@/lib/results';
+import { Logo } from '@/lib/screen';
 
 import { ScoreLine } from './drawings';
 import { BigScore, Block, EmptyState, Heading, Item, LinkRow, Page, Txt } from './ui';
@@ -15,7 +17,7 @@ export function Overview({ data, load }: { data?: OverviewData; load: Load }) {
   const router = useRouter();
   const trend = data?.scoreTrend ?? [];
   return (
-    <Page tab title="Overview" load={load}>
+    <Page tab title="Overview" right={<Logo size={36} color={pulse.dark.accent} />} load={load}>
       {!data ? null : data.projectCount === 0 ? (
         <EmptyState title="No projects yet" text="Projects you are a member of appear here." />
       ) : (

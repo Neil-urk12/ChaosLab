@@ -267,6 +267,7 @@ function RefreshFailed({ error }: { error: string }) {
 type PageProps = {
   title: string;
   sub?: string;
+  right?: ReactNode;
   // A screen of a tab: a large title, no back button, and the tab bar takes care of the bottom inset.
   tab?: boolean;
   load?: Load;
@@ -275,7 +276,7 @@ type PageProps = {
 
 // A screen: its header, then the content with pull-to-refresh. Shows placeholders until the first data arrives, and
 // the error instead when there is nothing to show.
-export function Page({ title, sub, tab, load, children }: PageProps) {
+export function Page({ title, sub, right, tab, load, children }: PageProps) {
   const theme = usePulse();
   const { scheme } = useSettings();
   const insets = useSafeAreaInsets();
@@ -299,6 +300,7 @@ export function Page({ title, sub, tab, load, children }: PageProps) {
             </Txt>
           ) : null}
         </View>
+        {right}
       </View>
       <ScrollView
         // iOS keeps the content clear of the tab bar and the home indicator; Android does so only for the tab bar.

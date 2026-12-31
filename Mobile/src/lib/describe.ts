@@ -39,12 +39,12 @@ export const runRowText = (run: TestRunRow) =>
     run.environmentName,
   ].join(', ');
 
-// "Completed, today, 09:42, took 1m 48s"
+// "Completed today, 09:42 in 1m 48s", "Running, started 3 min ago"
 export const runWhen = (run: RunDetail) => {
-  const took = duration(run.startedAt, run.completedAt);
-  return [statusStyles[run.status][0], midSentence(relative(run.completedAt ?? run.startedAt ?? run.createdAt)), took === PLACEHOLDER ? null : `took ${took}`]
-    .filter(Boolean)
-    .join(', ');
+  const status = statusStyles[run.status][0];
+  const when = midSentence(relative(run.completedAt ?? run.startedAt ?? run.createdAt));
+  if (!run.completedAt) return `${status}, ${run.startedAt ? 'started' : 'created'} ${when}`;
+  return `${status} ${when}${run.startedAt ? ` in ${duration(run.startedAt, run.completedAt)}` : ''}`;
 };
 
 export const runFields = (run: RunDetail): [string, string][] => [

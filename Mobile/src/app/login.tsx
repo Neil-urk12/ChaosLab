@@ -1,6 +1,10 @@
 import { useSignInForm } from '@/lib/forms';
-import { SignIn } from '@/pulse/forms';
+import { useSettings } from '@/lib/settings';
+import { SignIn as PulseSignIn } from '@/pulse/forms';
+import { SignIn as VerdictSignIn } from '@/verdict/forms';
 
 export default function LoginScreen() {
-  return <SignIn form={useSignInForm()} />;
+  const { design } = useSettings();
+  const form = useSignInForm();
+  return design === 'verdict' ? <VerdictSignIn form={form} /> : <PulseSignIn form={form} />;
 }

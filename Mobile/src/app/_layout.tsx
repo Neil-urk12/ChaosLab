@@ -2,10 +2,11 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
-import { pulse } from '@/constants/theme';
+import { pulse, verdict } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 import { SettingsProvider, useSettings } from '@/lib/settings';
-import { Notice } from '@/pulse/ui';
+import { Notice as PulseNotice } from '@/pulse/ui';
+import { Notice as VerdictNotice } from '@/verdict/ui';
 
 // SettingsProvider hides it once the saved look is known.
 SplashScreen.preventAutoHideAsync();
@@ -21,8 +22,8 @@ export default function RootLayout() {
 }
 
 function Navigation() {
-  const { scheme } = useSettings();
-  const theme = pulse[scheme];
+  const { design, scheme } = useSettings();
+  const theme = design === 'verdict' ? verdict[scheme] : pulse[scheme];
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
     <ThemeProvider
@@ -39,6 +40,7 @@ function Navigation() {
 
 function Screens() {
   const { state, server, retry, signOut, changeServer } = useSession();
+  const Notice = useSettings().design === 'verdict' ? VerdictNotice : PulseNotice;
 
   if (state.status === 'loading') return <Notice />;
   if (state.status === 'unreachable')

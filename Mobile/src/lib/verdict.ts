@@ -62,7 +62,7 @@ export function strongSentence(strong: Area[]) {
 }
 
 export const unjudgedSentence = (areas: Area[]) =>
-  `${joinWords(areas.map((area, index) => (index ? lowerFirst(area.label) : area.label)))} could not be scored.`;
+  `${joinWords(areas.map((area, index) => (index ? lowerFirst(area.label) : area.label)))} ${areas.length === 1 ? 'has' : 'have'} no score in this run.`;
 
 // Findings that need the same change on the same endpoint, in the order given: worst first, so a group takes its
 // outcome and severity from its first finding. One without a recommendation stands alone under its own summary.

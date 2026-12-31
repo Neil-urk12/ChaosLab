@@ -49,7 +49,8 @@ test('areas are split on the shown score, weakest first', () => {
   assert.equal(strongSentence(areas(100, 100)), 'Timeout handling and retry behavior both scored 100.');
   assert.equal(strongSentence(areas(100, 100, 100)), 'Timeout handling, retry behavior and idempotency all scored 100.');
   assert.equal(strongSentence(areas(100, 88)), 'Timeout handling scored 100 and retry behavior scored 88.');
-  assert.equal(unjudgedSentence(areas(null, null)), 'Timeout handling and retry behavior could not be scored.');
+  assert.equal(unjudgedSentence(areas(null, null)), 'Timeout handling and retry behavior have no score in this run.');
+  assert.equal(unjudgedSentence(areas(null)), 'Timeout handling has no score in this run.');
 });
 
 test('findings with the same recommendation on the same endpoint become one fix', () => {
