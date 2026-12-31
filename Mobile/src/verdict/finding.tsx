@@ -102,8 +102,9 @@ function FindingPage({ run, finding, here, load, inset, front }: Props & { inset
 
   const tone = resultTone(finding.outcome);
   const evidence = evidenceOf(finding);
-  const faults = eventsOf(run, finding.executionId).filter((event) => event.phase === 'fault');
-  const did = subjectCode(finding.summary, targetAnswer(faults));
+  const events = eventsOf(run, finding.executionId);
+  const faults = events.filter((event) => event.phase === 'fault');
+  const did = subjectCode(finding.summary, targetAnswer(faults), events.some((event) => event.phase === 'readBack'));
   const time = timing(faults);
   const known = [
     did ? evidence.observed : null,

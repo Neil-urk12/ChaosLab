@@ -77,7 +77,7 @@ test('the scenario sentence follows the result', () => {
 });
 
 test('the large number is shown only when the finding is about it', () => {
-  const code = (summary: string, status = '200', same = true) => subjectCode(summary, { code: status, same });
+  const code = (summary: string, status = '200', same = true, hasReadBack = false) => subjectCode(summary, { code: status, same }, hasReadBack);
   assert.equal(code('A request without its credential was answered with 200'), '200');
   assert.equal(code('A request with an invalid credential was rejected with 404 rather than 401 or 403', '404'), '404');
   assert.equal(code('A response read a few bytes at a time got 500 in 200 ms', '500'), '500');
@@ -92,7 +92,11 @@ test('the large number is shown only when the finding is about it', () => {
   // The recovery's own status, also when the fault phase had the same one.
   assert.equal(code('The request after the fault got 500 in 12 ms', '401'), null);
   assert.equal(code('The request after the fault got 500 in 12 ms', '500'), null);
+  // A broken invariant's status can be the read-back's; other wordings are still about the fault phase.
+  assert.equal(code('A developer invariant was violated: the status was 200, allowed: 404'), '200');
+  assert.equal(code('A developer invariant was violated: the status was 200, allowed: 404', '200', true, true), null);
+  assert.equal(code('A request without its credential was answered with 200', '200', true, true), '200');
   // No single answer.
   assert.equal(code('A request was answered with 200', '200', false), null);
-  assert.equal(subjectCode('A request got no valid response', { code: null, same: false }), null);
+  assert.equal(subjectCode('A request got no valid response', { code: null, same: false }, false), null);
 });

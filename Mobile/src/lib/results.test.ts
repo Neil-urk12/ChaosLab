@@ -68,15 +68,22 @@ test('attempts and times cover one request or a range', () => {
   assert.equal(timing([event({ durationMs: null })]), null);
 });
 
-test('a recovery is good only when every request was answered normally', () => {
-  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 302 })]), 'good');
-  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 404 })]), 'bad');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })]), 'bad');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })]), 'bad');
-  assert.equal(recoveryTone([event({ errorType: 'The target closed the connection before the response body ended.' })]), 'dim');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: null })]), 'dim');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: 503 }), event()]), 'good');
+test('a recovery is judged on its last request', () => {
+  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 302 })], true), 'good');
+  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 404 })], true), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], true), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], true), 'bad');
+  assert.equal(recoveryTone([event({ errorType: 'The target closed the connection before the response body ended.' })], true), 'dim');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null })], true), 'dim');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 503 }), event()], true), 'good');
+  // Without a baseline, a rejection can be the example request's own fault.
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 404 })], false), 'dim');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], false), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], false), 'bad');
+  assert.equal(recoveryTone([event()], false), 'good');
   assert.equal(aboutRecovery('The request after the fault got 500 in 12 ms'), true);
+  assert.equal(aboutRecovery('The target stopped calling its dependency after 3 failed requests, and was still not answering normally 60 s after it was back'), true);
+  assert.equal(aboutRecovery('The target stopped calling its dependency after 3 failed requests, and answered normally once it was back'), false);
   assert.equal(aboutRecovery('After the duplicate requests, the read-back found no more records than the invariant allows'), false);
   const events = [event({ attemptNo: 2, phase: 'fault' }), event({ attemptNo: 3, phase: 'recovery' })];
   assert.equal(aboutRecovery('The target itself failed during the scenario: attempt 3 got 500 in 12 ms', events), true);

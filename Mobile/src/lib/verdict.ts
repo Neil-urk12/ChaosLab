@@ -81,8 +81,9 @@ export function groupFixes(findings: Pick<RunFinding, 'id' | 'outcome' | 'severi
 // The fault phase's status as the large number of a finding, or null when the finding is about something else. One number
 // speaks for the phase only when all its answers were the same, and the summary has to give it as an answer: a number in
 // a time, a size, a count, or a path is not one, and a summary about the recovery names the recovery's status.
-export function subjectCode(summary: string, { code, same }: Pick<ReturnType<typeof targetAnswer>, 'code' | 'same'>) {
-  if (!code || !same || aboutRecovery(summary)) return null;
+// "The status was" is a broken invariant's wording, which can be about a read-back request when the scenario sent one.
+export function subjectCode(summary: string, { code, same }: Pick<ReturnType<typeof targetAnswer>, 'code' | 'same'>, hasReadBack: boolean) {
+  if (!code || !same || aboutRecovery(summary) || (hasReadBack && summary.includes('the status was'))) return null;
   return new RegExp(`\\b(answered|answered with|rejected with|got|the status was) ${code}\\b(?! ms)`).test(summary) ? code : null;
 }
 

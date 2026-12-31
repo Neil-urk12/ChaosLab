@@ -88,15 +88,20 @@ export const outcomeText = (event: Pick<TimelineEvent, 'outcomeType' | 'errorTyp
 export const requestFailed = (event: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode'>) =>
   ['Dropped', 'Timeout', 'ConnectionError'].includes(event.outcomeType) || (event.upstreamStatusCode ?? 0) >= 500;
 
-// The evaluator words a finding about the request after the fault this way, or names the attempt that failed.
+// The evaluator's usual wordings for a finding about the recovery: it starts with the request after the fault, names the
+// attempt that failed, or says that a circuit breaker stayed open. Other wordings about a recovery are not recognized.
 export const aboutRecovery = (summary: string, events: Pick<TimelineEvent, 'phase' | 'attemptNo'>[] = []) =>
-  summary.startsWith('The request after') || events.some((event) => event.phase === 'recovery' && summary.includes(`attempt ${event.attemptNo} got`));
+  summary.startsWith('The request after') ||
+  summary.includes('still not answering normally') ||
+  events.some((event) => event.phase === 'recovery' && summary.includes(`attempt ${event.attemptNo} got`));
 
 // The evaluator judges the last request after the fault: earlier ones can meet a circuit breaker that is still open. A
-// target that rejects it has not recovered; an answer that was cut short is neither good nor bad.
-export function recoveryTone(events: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode' | 'errorType'>[]) {
+// target that rejects it has not recovered, unless no baseline request shows that it accepts the request at all; an
+// answer that was cut short is neither good nor bad.
+export function recoveryTone(events: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode' | 'errorType'>[], hasBaseline: boolean) {
   const last = events.at(-1);
   if (!last) return 'dim';
-  if (requestFailed(last) || (last.upstreamStatusCode ?? 0) >= 400) return 'bad';
+  if (requestFailed(last)) return 'bad';
+  if ((last.upstreamStatusCode ?? 0) >= 400) return hasBaseline ? 'bad' : 'dim';
   return last.upstreamStatusCode != null && !last.errorType ? 'good' : 'dim';
 }
