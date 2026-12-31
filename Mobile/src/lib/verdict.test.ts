@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { FindingOutcome, RunFinding } from '@web/api';
 
 import { countOutcomes } from './results.ts';
-import { groupFixes, projectSentence, runSentence, scenarioSentence, splitAreas, strongSentence, unjudgedSentence } from './verdict.ts';
+import { groupFixes, projectSentence, runSentence, scenarioSentence, splitAreas, strongSentence, subjectCode, unjudgedSentence } from './verdict.ts';
 
 const counts = (failed: number, degraded: number, passed = 0, inconclusive = 0) => ({ ...countOutcomes([]), Failed: failed, Degraded: degraded, Passed: passed, Inconclusive: inconclusive });
 
@@ -67,8 +67,31 @@ test('findings with the same recommendation on the same endpoint become one fix'
 });
 
 test('the scenario sentence follows the result', () => {
-  assert.equal(scenarioSentence('Failed', 'Fail', 'MalformedJson', 'Malformed JSON'), 'Broke on malformed JSON.');
-  assert.equal(scenarioSentence('Degraded', 'Degraded', 'ServerErrorStorm', '5xx storm'), 'Degraded on 5xx storm.');
+  assert.equal(scenarioSentence('Failed', 'Fail', 'MalformedJson', 'Malformed JSON'), 'Failed during the malformed JSON scenario.');
+  assert.equal(scenarioSentence('Degraded', 'Degraded', 'ServerErrorStorm', '5xx storm'), 'Degraded during the 5xx storm scenario.');
+  assert.equal(scenarioSentence('Passed', 'Pass', 'SlowDrip', 'Slow drip'), 'Held up during the slow drip scenario.');
+  assert.equal(scenarioSentence('NotApplicable', 'N/A', 'EmptyResponse', 'Empty response'), 'Empty response: not applicable.');
   assert.equal(scenarioSentence('Skipped', 'Skipped', 'Latency', 'Latency'), 'Latency: skipped.');
   assert.equal(scenarioSentence('Passed', 'Pass', 'Baseline', 'Baseline'), 'Baseline: pass.');
+});
+
+test('the large number is shown only when the finding is about it', () => {
+  const code = (summary: string, status = '200', same = true) => subjectCode(summary, { code: status, same });
+  assert.equal(code('A request without its credential was answered with 200'), '200');
+  assert.equal(code('A request with an invalid credential was rejected with 404 rather than 401 or 403', '404'), '404');
+  assert.equal(code('A response read a few bytes at a time got 500 in 200 ms', '500'), '500');
+  assert.equal(code('The target answered 503 while its dependency was down, with nothing in its place', '503'), '503');
+  assert.equal(code('A developer invariant was violated: the status was 500, allowed: 200, 201', '500'), '500');
+  // Another number, or the same one as a time, a count, a path or a value.
+  assert.equal(code('The target called GET /rates 9 times during one request'), null);
+  assert.equal(code('The target called GET /rates/200 3 times, as little as 200 ms apart'), null);
+  assert.equal(code('A 200-byte response was delivered in full over 200 ms of slow reading'), null);
+  assert.equal(code('A developer invariant was violated: $.total was 200, expected 500'), null);
+  assert.equal(code('The target called GET /rates again 40 ms after the 429, before the 5 s Retry-After', '429'), null);
+  // The recovery's own status, also when the fault phase had the same one.
+  assert.equal(code('The request after the fault got 500 in 12 ms', '401'), null);
+  assert.equal(code('The request after the fault got 500 in 12 ms', '500'), null);
+  // No single answer.
+  assert.equal(code('A request was answered with 200', '200', false), null);
+  assert.equal(subjectCode('A request got no valid response', { code: null, same: false }), null);
 });

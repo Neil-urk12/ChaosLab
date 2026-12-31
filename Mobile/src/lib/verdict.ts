@@ -2,7 +2,7 @@
 // from the web app, so it runs under `node --test`; labels are passed in.
 import type { FindingOutcome, RunFinding, ScenarioType, TestRunStatus } from '@web/api';
 
-import { joinWords, lowerFirst, plural } from './results.ts';
+import { aboutRecovery, joinWords, lowerFirst, plural, type targetAnswer } from './results.ts';
 
 type Counts = Record<FindingOutcome, number>;
 export type Area = { label: string; score: number | null };
@@ -78,8 +78,17 @@ export function groupFixes(findings: Pick<RunFinding, 'id' | 'outcome' | 'severi
   return [...groups.values()];
 }
 
-const scenarioWords: Record<string, string> = { Failed: 'Broke on', Degraded: 'Degraded on', Passed: 'Held up on' };
+// The fault phase's status as the large number of a finding, or null when the finding is about something else. One number
+// speaks for the phase only when all its answers were the same, and the summary has to give it as an answer: a number in
+// a time, a size, a count, or a path is not one, and a summary about the recovery names the recovery's status.
+export function subjectCode(summary: string, { code, same }: Pick<ReturnType<typeof targetAnswer>, 'code' | 'same'>) {
+  if (!code || !same || aboutRecovery(summary)) return null;
+  return new RegExp(`\\b(answered|answered with|rejected with|got|the status was) ${code}\\b(?! ms)`).test(summary) ? code : null;
+}
 
-// "Broke on malformed JSON."; one that was not judged, or applies no fault, shows its result's label: "Baseline: pass."
+const scenarioWords: Record<string, string> = { Failed: 'Failed', Degraded: 'Degraded', Passed: 'Held up' };
+
+// "Failed during the malformed JSON scenario.", which does not say that the fault was the cause. One that was not judged,
+// or applies no fault, shows its result's label: "Baseline: pass."
 export const scenarioSentence = (result: string, resultLabel: string, type: ScenarioType, fault: string) =>
-  scenarioWords[result] && type !== 'Baseline' ? `${scenarioWords[result]} ${lowerFirst(fault)}.` : `${fault}: ${lowerFirst(resultLabel)}.`;
+  scenarioWords[result] && type !== 'Baseline' ? `${scenarioWords[result]} during the ${lowerFirst(fault)} scenario.` : `${fault}: ${result === 'NotApplicable' ? 'not applicable' : lowerFirst(resultLabel)}.`;

@@ -27,6 +27,12 @@ const SessionContext = createContext<Session | null>(null);
 
 export const useSession = () => use(SessionContext)!;
 
+// The signed-in user; null while signed out.
+export function useUser() {
+  const { state } = useSession();
+  return state.status === 'signedIn' ? state.user : null;
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [server, setServer] = useState('');

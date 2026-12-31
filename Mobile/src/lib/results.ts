@@ -1,6 +1,16 @@
 // Wording and grouping of run results that both looks use. No React Native imports, and only types from the web app,
 // so it runs under `node --test`; labels are passed in.
-import type { FindingOutcome, TimelineEvent } from '@web/api';
+import type { FindingOutcome, RunFinding, TimelineEvent } from '@web/api';
+
+export const OUTCOMES: FindingOutcome[] = ['Failed', 'Degraded', 'Inconclusive', 'Passed', 'NotApplicable'];
+
+// Sorts by worst outcome, then by the order of `severities`, highest first.
+export const worstFirst = (severities: string[]) => (a: Pick<RunFinding, 'outcome' | 'severity'>, b: Pick<RunFinding, 'outcome' | 'severity'>) =>
+  OUTCOMES.indexOf(a.outcome) - OUTCOMES.indexOf(b.outcome) || severities.indexOf(a.severity) - severities.indexOf(b.severity);
+
+// The load of a screen that shows one row of the run: without that row, an error takes the place of its content.
+export const orMissing = <L extends { loading: boolean; error: string | null }>(load: L, row: unknown, message: string): L =>
+  row || load.loading ? load : { ...load, loading: true, error: load.error ?? message };
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -62,10 +72,11 @@ export function attempts(events: Pick<TimelineEvent, 'attemptNo'>[]) {
   return low === high ? `attempt ${low}` : `attempts ${low} to ${high}`;
 }
 
-// The client and the target can see different statuses while a fault is applied, so both are named.
-export function statusText(event: Pick<TimelineEvent, 'clientStatusCode' | 'upstreamStatusCode'>) {
+// The client and the target can see different statuses while a fault is applied, so both are named. A modified response
+// can keep the status: ChaosLab then replaced the body or only slowed its delivery.
+export function statusText(event: Pick<TimelineEvent, 'clientStatusCode' | 'upstreamStatusCode' | 'outcomeType'>) {
   const { clientStatusCode: client, upstreamStatusCode: target } = event;
-  if (client != null && client === target) return `Client saw ${client}, the target's own answer`;
+  if (client != null && client === target) return `Client saw ${client}, the target's own ${event.outcomeType === 'ModifiedResponse' ? 'status with the fault applied' : 'answer'}`;
   return `Client saw ${client ?? 'no status'}, ${target == null ? 'no status from the target' : `target answered ${target}`}`;
 }
 
@@ -76,3 +87,16 @@ export const outcomeText = (event: Pick<TimelineEvent, 'outcomeType' | 'errorTyp
 // An injected status is ChaosLab's doing; only the target's own answer, or none at all, counts as a failed request.
 export const requestFailed = (event: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode'>) =>
   ['Dropped', 'Timeout', 'ConnectionError'].includes(event.outcomeType) || (event.upstreamStatusCode ?? 0) >= 500;
+
+// The evaluator words a finding about the request after the fault this way, or names the attempt that failed.
+export const aboutRecovery = (summary: string, events: Pick<TimelineEvent, 'phase' | 'attemptNo'>[] = []) =>
+  summary.startsWith('The request after') || events.some((event) => event.phase === 'recovery' && summary.includes(`attempt ${event.attemptNo} got`));
+
+// The evaluator judges the last request after the fault: earlier ones can meet a circuit breaker that is still open. A
+// target that rejects it has not recovered; an answer that was cut short is neither good nor bad.
+export function recoveryTone(events: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode' | 'errorType'>[]) {
+  const last = events.at(-1);
+  if (!last) return 'dim';
+  if (requestFailed(last) || (last.upstreamStatusCode ?? 0) >= 400) return 'bad';
+  return last.upstreamStatusCode != null && !last.errorType ? 'good' : 'dim';
+}

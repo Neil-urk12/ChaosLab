@@ -3,7 +3,10 @@ import { test } from 'node:test';
 
 import type { TimelineEvent } from '@web/api';
 
-import { attempts, changeText, countOutcomes, joinWords, midSentence, outcomeText, requestFailed, stages, statusText, targetAnswer, timing } from './results.ts';
+import {
+  aboutRecovery, attempts, changeText, countOutcomes, joinWords, midSentence, orMissing, outcomeText, recoveryTone, requestFailed, stages, statusText, targetAnswer, timing,
+  worstFirst,
+} from './results.ts';
 
 const event = (over: Partial<TimelineEvent> = {}): TimelineEvent => ({
   id: 'e', attemptNo: 1, requestMethod: 'GET', requestPath: '/orders', startedAt: '2026-12-31T09:42:00Z', durationMs: 12,
@@ -50,6 +53,8 @@ test('an injected status is never shown as the answer of the target', () => {
   assert.equal(statusText(synthetic), 'Client saw 503, no status from the target');
   assert.equal(statusText(event({ clientStatusCode: 200, upstreamStatusCode: 500 })), 'Client saw 200, target answered 500');
   assert.equal(statusText(event()), "Client saw 200, the target's own answer");
+  assert.equal(statusText(event({ outcomeType: 'ModifiedResponse' })), "Client saw 200, the target's own status with the fault applied");
+  assert.equal(statusText(event({ clientStatusCode: 429, outcomeType: 'ModifiedResponse' })), 'Client saw 429, target answered 200');
   assert.equal(statusText(event({ clientStatusCode: null, upstreamStatusCode: null })), 'Client saw no status, no status from the target');
   assert.equal(requestFailed(synthetic), false);
   assert.equal(requestFailed(event({ upstreamStatusCode: 500 })), true);
@@ -61,4 +66,34 @@ test('attempts and times cover one request or a range', () => {
   assert.equal(attempts([event({ attemptNo: 4 })]), 'attempt 4');
   assert.equal(attempts([event({ attemptNo: 4 }), event({ attemptNo: 6 })]), 'attempts 4 to 6');
   assert.equal(timing([event({ durationMs: null })]), null);
+});
+
+test('a recovery is good only when every request was answered normally', () => {
+  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 302 })]), 'good');
+  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 404 })]), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })]), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })]), 'bad');
+  assert.equal(recoveryTone([event({ errorType: 'The target closed the connection before the response body ended.' })]), 'dim');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null })]), 'dim');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 503 }), event()]), 'good');
+  assert.equal(aboutRecovery('The request after the fault got 500 in 12 ms'), true);
+  assert.equal(aboutRecovery('After the duplicate requests, the read-back found no more records than the invariant allows'), false);
+  const events = [event({ attemptNo: 2, phase: 'fault' }), event({ attemptNo: 3, phase: 'recovery' })];
+  assert.equal(aboutRecovery('The target itself failed during the scenario: attempt 3 got 500 in 12 ms', events), true);
+  assert.equal(aboutRecovery('The target itself failed during the scenario: attempt 2 got 500 in 12 ms', events), false);
+});
+
+test('findings are ordered by worst outcome, then by highest severity', () => {
+  const rows = ([['Passed', 'Info'], ['Failed', 'Medium'], ['Degraded', 'High'], ['Failed', 'Critical'], ['Inconclusive', 'Info']] as const).map(([outcome, severity]) => ({ outcome, severity }));
+  assert.deepEqual(rows.sort(worstFirst(['Critical', 'High', 'Medium', 'Low', 'Info'])).map((row) => `${row.outcome} ${row.severity}`), [
+    'Failed Critical', 'Failed Medium', 'Degraded High', 'Inconclusive Info', 'Passed Info',
+  ]);
+});
+
+test('a missing row becomes an error once the run is loaded', () => {
+  const load = { loading: false, error: null };
+  assert.equal(orMissing(load, {}, 'Missing.'), load);
+  assert.deepEqual(orMissing(load, undefined, 'Missing.'), { loading: true, error: 'Missing.' });
+  assert.deepEqual(orMissing({ loading: false, error: 'Offline.' }, undefined, 'Missing.'), { loading: true, error: 'Offline.' });
+  assert.deepEqual(orMissing({ loading: true, error: null }, undefined, 'Missing.'), { loading: true, error: null });
 });
