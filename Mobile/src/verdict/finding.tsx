@@ -33,6 +33,9 @@ function Pager(props: Props & { finding: RunFinding }) {
   // By id, so a refresh that reorders the findings keeps the one in view.
   const index = Math.max(0, problems.findIndex((row) => row.id === current));
   const [first] = useState(index);
+  // The finding a button is still scrolling to. On Android a second tap ends the first scroll halfway, and that end must
+  // not count as a swipe back to the page it stopped at.
+  const goal = useRef<string | null>(null);
 
   // Follows the buttons and a changed order; after a swipe the list is already there.
   useEffect(() => {
@@ -47,7 +50,11 @@ function Pager(props: Props & { finding: RunFinding }) {
         accessibilityLabel={`${label} finding`}
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={() => setCurrent(problems[target].id)}
+        onPress={() => {
+          const { id } = problems[target];
+          goal.current = reduceMotion ? null : id;
+          setCurrent(id);
+        }}
         style={({ pressed }) => [styles.step, pressed && styles.pressed]}>
         <Txt weight={disabled ? 600 : 700} color={disabled ? 'dim' : 'ink'}>
           {label}
@@ -71,9 +78,14 @@ function Pager(props: Props & { finding: RunFinding }) {
         initialNumToRender={1}
         windowSize={3}
         extraData={props}
+        onScrollBeginDrag={() => {
+          goal.current = null;
+        }}
         onMomentumScrollEnd={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           const row = problems[Math.round(event.nativeEvent.contentOffset.x / width)];
-          if (row) setCurrent(row.id);
+          if (!row || (goal.current && goal.current !== row.id)) return;
+          goal.current = null;
+          setCurrent(row.id);
         }}
         renderItem={({ item, index: at }) => (
           <View
