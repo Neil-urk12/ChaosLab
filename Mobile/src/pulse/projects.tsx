@@ -19,7 +19,8 @@ export function Projects({ data, load }: { data?: ProjectListRow[]; load: Load }
             key={project.id}
             tone={scoreTone(project.latestScore)}
             title={project.name}
-            sub={[project.description, project.baseUrl, scoreText(project)].filter(Boolean).join('\n')}
+            note={project.description}
+            sub={[project.baseUrl, scoreText(project)].filter(Boolean).join('\n')}
             value={score(project.latestScore)}
             last={index === data.length - 1}
             onPress={() => router.push(`/projects/${project.id}`)}

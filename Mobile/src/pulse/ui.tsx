@@ -63,8 +63,8 @@ export function BigScore({ value, label, tone, note }: { value: string; label: s
   );
 }
 
-// A row of a list. The dot only repeats what the words say.
-export function Item({ tone, title, sub, value, onPress, last }: { tone: Tone; title: string; sub: string; value?: string; onPress?: () => void; last?: boolean }) {
+// A row of a list. The dot only repeats what the words say. `note` is free text, cut to two lines.
+export function Item({ tone, title, note, sub, value, onPress, last }: { tone: Tone; title: string; note?: string | null; sub: string; value?: string; onPress?: () => void; last?: boolean }) {
   const theme = usePulse();
   const style = [styles.item, !last && { borderBottomWidth: 1, borderColor: theme.line }];
   const content = (
@@ -74,6 +74,11 @@ export function Item({ tone, title, sub, value, onPress, last }: { tone: Tone; t
         <Txt line={20} weight={500}>
           {title}
         </Txt>
+        {note ? (
+          <Txt size={13} line={18} color="dim" numberOfLines={2}>
+            {note}
+          </Txt>
+        ) : null}
         <Txt size={13} line={18} color="dim">
           {sub}
         </Txt>
