@@ -86,7 +86,8 @@ export const outcomeText = (event: Pick<TimelineEvent, 'outcomeType' | 'errorTyp
 
 // An injected status is ChaosLab's doing; only the target's own answer, or none at all, counts as a failed request.
 export const requestFailed = (event: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode'>) =>
-  ['Dropped', 'Timeout', 'ConnectionError'].includes(event.outcomeType) || (event.upstreamStatusCode ?? 0) >= 500;
+  ['Dropped', 'Timeout', 'ConnectionError'].includes(event.outcomeType) ||
+  (event.upstreamStatusCode ?? (event.outcomeType === 'SyntheticResponse' ? 0 : 500)) >= 500;
 
 // The evaluator's usual wordings for a finding about the recovery: it starts with the request after the fault, names the
 // attempt that failed, or says that a circuit breaker stayed open. Other wordings about a recovery are not recognized.

@@ -59,6 +59,7 @@ test('an injected status is never shown as the answer of the target', () => {
   assert.equal(requestFailed(synthetic), false);
   assert.equal(requestFailed(event({ upstreamStatusCode: 500 })), true);
   assert.equal(requestFailed(event({ upstreamStatusCode: null, outcomeType: 'Timeout' })), true);
+  assert.equal(requestFailed(event({ upstreamStatusCode: null })), true);
   assert.equal(outcomeText(event({ outcomeType: 'ConnectionError', errorType: 'SocketException' })), 'connection error, SocketException');
 });
 
@@ -74,7 +75,8 @@ test('a recovery is judged on its last request', () => {
   assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], true), 'bad');
   assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], true), 'bad');
   assert.equal(recoveryTone([event({ errorType: 'The target closed the connection before the response body ended.' })], true), 'dim');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: null })], true), 'dim');
+  // The target took the connection and closed it without an answer.
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, errorType: 'The target accepted the connection but closed it without a valid response.' })], true), 'bad');
   assert.equal(recoveryTone([event({ upstreamStatusCode: 503 }), event()], true), 'good');
   // Without a baseline, a rejection can be the example request's own fault.
   assert.equal(recoveryTone([event({ upstreamStatusCode: 404 })], false), 'dim');
