@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ConnectForm, SignInForm } from '@/lib/forms';
@@ -14,7 +14,8 @@ function FormPage({ title, text, children }: { title: string; text: string; chil
   const { scheme } = useSettings();
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: theme.background }}>
+    // On both platforms: an edge-to-edge Android window does not shrink for the keyboard either.
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: theme.background }}>
       <ScreenStatus style={scheme === 'dark' ? 'light' : 'dark'} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom + 24 }]}>
         <Line kind="beat" />
