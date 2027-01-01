@@ -21,7 +21,7 @@ export function Scenario({ run, scenario, findings, here, load }: RunResults & {
   const events = eventsOf(run, scenario?.executionId);
   const result = scenario ? feedResult(scenario) : 'Evaluating';
   const faults = events.filter((event) => event.phase === 'fault');
-  const hasBaseline = events.some((event) => event.phase === 'baseline');
+  const baseline = events.filter((event) => event.phase === 'baseline');
   // A finding about the recovery also judged how slow it was, which its status alone does not show.
   const judged = findings.find((finding) => finding.outcome !== 'Passed' && aboutRecovery(finding.summary, events));
   return (
@@ -65,7 +65,7 @@ export function Scenario({ run, scenario, findings, here, load }: RunResults & {
               <Block gap={20}>
                 {stages(events).map((stage, index) => (
                   <View key={index}>
-                    <Txt size={14} line={20} weight={600} color={stage.phase === 'fault' ? 'warn' : stage.phase !== 'recovery' ? 'dim' : judged ? resultTone(judged.outcome) : recoveryTone(stage.events, hasBaseline)} accessibilityRole="header">
+                    <Txt size={14} line={20} weight={600} color={stage.phase === 'fault' ? 'warn' : stage.phase !== 'recovery' ? 'dim' : judged ? resultTone(judged.outcome) : recoveryTone(stage.events, baseline)} accessibilityRole="header">
                       {stage.phase ? phaseTitles[stage.phase] : 'Other requests'}
                     </Txt>
                     {stage.events.map((event) => (

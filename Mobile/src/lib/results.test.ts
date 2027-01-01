@@ -70,19 +70,22 @@ test('attempts and times cover one request or a range', () => {
 });
 
 test('a recovery is judged on its last request', () => {
-  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 302 })], true), 'good');
-  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 404 })], true), 'bad');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], true), 'bad');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], true), 'bad');
-  assert.equal(recoveryTone([event({ errorType: 'The target closed the connection before the response body ended.' })], true), 'dim');
+  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 302 })], [event()]), 'good');
+  assert.equal(recoveryTone([event(), event({ upstreamStatusCode: 404 })], [event()]), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], [event()]), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], [event()]), 'bad');
+  assert.equal(recoveryTone([event({ errorType: 'The target closed the connection before the response body ended.' })], [event()]), 'dim');
   // The target took the connection and closed it without an answer.
-  assert.equal(recoveryTone([event({ upstreamStatusCode: null, errorType: 'The target accepted the connection but closed it without a valid response.' })], true), 'bad');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: 503 }), event()], true), 'good');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, errorType: 'The target accepted the connection but closed it without a valid response.' })], [event()]), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 503 }), event()], [event()]), 'good');
   // Without a baseline, a rejection can be the example request's own fault.
-  assert.equal(recoveryTone([event({ upstreamStatusCode: 404 })], false), 'dim');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], false), 'bad');
-  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], false), 'bad');
-  assert.equal(recoveryTone([event()], false), 'good');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 404 })], []), 'dim');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: 500 })], []), 'bad');
+  assert.equal(recoveryTone([event({ upstreamStatusCode: null, outcomeType: 'Timeout' })], []), 'bad');
+  assert.equal(recoveryTone([event()], []), 'good');
+  // After a baseline that failed, the evaluator judges nothing, whatever the last request got.
+  for (const failed of [event({ upstreamStatusCode: 404 }), event({ upstreamStatusCode: null }), event({ errorType: 'Cut short.' })])
+    for (const status of [200, 404, 500]) assert.equal(recoveryTone([event({ upstreamStatusCode: status })], [event(), failed]), 'dim');
   assert.equal(aboutRecovery('The request after the fault got 500 in 12 ms'), true);
   assert.equal(aboutRecovery('The target stopped calling its dependency after 3 failed requests, and was still not answering normally 60 s after it was back'), true);
   assert.equal(aboutRecovery('The target stopped calling its dependency after 3 failed requests, and answered normally once it was back'), false);

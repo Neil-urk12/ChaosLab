@@ -100,13 +100,15 @@ export const aboutRecovery = (summary: string, events: Pick<TimelineEvent, 'phas
 export const maybeAboutReadBack = (summary: string, events: Pick<TimelineEvent, 'phase'>[]) =>
   summary.startsWith('A developer invariant was violated') && events.some((event) => event.phase === 'readBack');
 
+type Judged = Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode' | 'errorType'>;
+
 // The evaluator judges the last request after the fault: earlier ones can meet a circuit breaker that is still open. A
 // target that rejects it has not recovered, unless no baseline request shows that it accepts the request at all; an
-// answer that was cut short is neither good nor bad.
-export function recoveryTone(events: Pick<TimelineEvent, 'outcomeType' | 'upstreamStatusCode' | 'errorType'>[], hasBaseline: boolean) {
+// answer that was cut short is neither good nor bad. After a baseline request that did not succeed, nothing can be judged.
+export function recoveryTone(events: Judged[], baseline: Judged[]) {
   const last = events.at(-1);
-  if (!last) return 'dim';
+  if (!last || baseline.some((event) => (event.upstreamStatusCode ?? 500) >= 400 || event.errorType)) return 'dim';
   if (requestFailed(last)) return 'bad';
-  if ((last.upstreamStatusCode ?? 0) >= 400) return hasBaseline ? 'bad' : 'dim';
+  if ((last.upstreamStatusCode ?? 0) >= 400) return baseline.length ? 'bad' : 'dim';
   return last.upstreamStatusCode != null && !last.errorType ? 'good' : 'dim';
 }
