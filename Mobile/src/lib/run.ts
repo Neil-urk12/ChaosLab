@@ -1,34 +1,44 @@
-import type { FindingOutcome, RunDetail, RunFinding, RunFindings } from '@web/api';
+import type { RunDetail, RunFindings } from '@web/api';
 import { SEVERITIES } from '@web/findings';
 
-import { useLoad } from './api';
+import { useLoad, type Load } from './api';
+import { worstFirst } from './results';
 
 // The findings query answers 404 for a run that has no findings yet.
 const NO_FINDINGS: RunFindings = { runs: [], run: null, findings: [] };
 
-const OUTCOME_ORDER: FindingOutcome[] = ['Failed', 'Degraded', 'Inconclusive', 'Passed', 'NotApplicable'];
-
-// Worst outcome first, then highest severity.
-export const worstFirst = (a: RunFinding, b: RunFinding) =>
-  OUTCOME_ORDER.indexOf(a.outcome) - OUTCOME_ORDER.indexOf(b.outcome) || SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity);
+export const isActive = (run: Pick<RunDetail, 'status'>) => run.status === 'Queued' || run.status === 'Running';
 
 // One run and its findings. The run screen and both detail screens read the same two cached requests.
 export function useRun(id: string, runId: string) {
   const run = useLoad<RunDetail>(`/api/projects/${id}/runs/${runId}`);
-  const findings = useLoad<RunFindings>(`/api/projects/${id}/findings?run=${runId}`, NO_FINDINGS);
-  return {
-    run: run.data,
-    findings: findings.data?.findings,
-    // Every scenario that started or was skipped: the live feed while the run is active, the full list once it is finished.
-    scenarios: run.data?.scenarios ?? run.data?.live?.feed ?? [],
-    page: {
-      loading: !run.data || !findings.data,
-      error: run.error ?? findings.error,
-      refreshing: run.refreshing || findings.refreshing,
-      onRefresh: () => {
-        run.refresh();
-        findings.refresh();
-      },
+  const loaded = useLoad<RunFindings>(`/api/projects/${id}/findings?run=${runId}`, NO_FINDINGS);
+  const findings = [...(loaded.data?.findings ?? [])].sort(worstFirst(SEVERITIES));
+  const load: Load = {
+    loading: run.load.loading || loaded.load.loading,
+    error: run.load.error ?? loaded.load.error,
+    refreshing: run.load.refreshing || loaded.load.refreshing,
+    onRefresh: () => {
+      run.load.onRefresh();
+      loaded.load.onRefresh();
     },
   };
+  return {
+    run: run.data,
+    findings,
+    // What needs work: the failed and degraded findings, worst first.
+    problems: findings.filter((finding) => finding.outcome === 'Failed' || finding.outcome === 'Degraded'),
+    // In run order: every scenario that started or was skipped while the run is active (its feed is newest first), and
+    // the full list once it is finished.
+    scenarios: run.data?.scenarios ?? [...(run.data?.live?.feed ?? [])].reverse(),
+    // The run's own address, which its scenario and finding screens extend.
+    here: `/projects/${id}/runs/${runId}` as const,
+    load,
+  };
 }
+
+export type RunResults = ReturnType<typeof useRun>;
+
+// The stored requests of a scenario; only those that failed or were degraded have any.
+export const eventsOf = (run: RunDetail | undefined, executionId: string | null | undefined) =>
+  run?.timelines.find((row) => row.executionId === executionId)?.events ?? [];

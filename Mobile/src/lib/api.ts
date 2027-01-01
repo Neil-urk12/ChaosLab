@@ -57,6 +57,16 @@ export const api = createClient(
   },
 );
 
+const LOAD_FAILED = 'Could not load. Pull down to try again.';
+
+// What an error above older content says, in place of the message for a first load that failed.
+export const refreshNote = (error: string) =>
+  error === LOAD_FAILED ? 'Showing what loaded earlier. Pull down to try again.' : `${error} Showing what loaded earlier.`;
+
+// What a screen needs to know about its load. `loading` means there is nothing to show yet, so with an error the first
+// load failed; an error without it stands above older content.
+export type Load = { loading: boolean; error: string | null; refreshing: boolean; onRefresh: () => void };
+
 // Loads a GET resource. Cached data shows at once while a fresh copy loads, so going back to a screen or opening
 // a detail of an already loaded run needs no spinner. `whenMissing` stands in for a 404 answer.
 export function useLoad<T>(path: string, whenMissing?: T) {
@@ -87,7 +97,7 @@ export function useLoad<T>(path: string, whenMissing?: T) {
           // A 404 with a stand-in is a good answer: it is cached and clears an error left by an earlier failed load.
           if (status === 404 && whenMissing !== undefined) show(whenMissing);
           else if (status === 401) return; // Signed out; the layout swaps to the login screen.
-          else setError(status === 404 ? 'This no longer exists, or you no longer have access to it.' : 'Could not load. Pull down to try again.');
+          else setError(status === 404 ? 'This no longer exists, or you no longer have access to it.' : LOAD_FAILED);
         },
       );
     },
@@ -106,5 +116,6 @@ export function useLoad<T>(path: string, whenMissing?: T) {
     setRefreshing(false);
   }, [load]);
 
-  return { data, error, refreshing, refresh };
+  const state: Load = { loading: data === undefined, error, refreshing, onRefresh: refresh };
+  return { data, load: state };
 }

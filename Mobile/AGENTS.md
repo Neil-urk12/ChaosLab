@@ -17,7 +17,7 @@ pnpm expo install <package>  # ALWAYS use instead of pnpm add — resolves SDK-c
 pnpm start                   # start the dev server
 pnpm run lint                # lint
 pnpm run check               # typecheck
-pnpm test                    # API client tests
+pnpm test                    # node --test over src/lib/*.test.ts
 pnpm dlx expo-doctor         # diagnose dependency and config issues
 pnpm expo install --fix      # fix incompatible package versions
 ```
@@ -29,6 +29,18 @@ Run lint, typecheck, and tests before declaring any task done.
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
+
+- `(tabs)` holds Overview, Projects, and Account in `NativeTabs`; everything else is in the root Stack and opens over them. Every screen draws its own header, so the Stack's is off.
+- Verdict hides the tab bar with `hidden` on `NativeTabs`, and Account is still a tab there. Never put `hidden` on a trigger: it remounts the tabs.
+
+## Two looks
+
+- Pulse is the default, Verdict the other choice. A route in `src/app/` loads the data and passes the same props to `src/pulse/` or `src/verdict/`. Loading, errors, forms, and the session live in `src/lib/`, never in a look.
+- Change a screen in both looks. Both show the same projects, runs, and findings; only Pulse has the overview.
+- `src/lib/settings.tsx` keeps the design under `chaoslab.design` and the appearance under `chaoslab.appearance` in `expo-secure-store`. They are device preferences: signing out and changing server must not touch them. The splash screen stays up until they and the fonts are loaded.
+- `preferences.ts`, `results.ts`, `pulse.ts`, and `verdict.ts` in `src/lib/` run under `node --test`: no React Native import, only `import type` from `@web/*`, `.ts` in the imports between them, and labels as arguments.
+- A sentence or figure may only say what its rule checked. Before, during, and after figures come from the stored timeline events and are left out without them. An injected status is ChaosLab's, not the target's answer.
+- Take text styles from the look's `Txt`: each weight is its own font family, and the system font replaces them when they fail to load. Don't set `fontWeight`.
 
 ## Server address
 

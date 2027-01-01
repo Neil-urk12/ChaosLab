@@ -65,12 +65,13 @@ The mobile app is a **viewer only**. It cannot configure targets, import specifi
 
 1. Start the mobile app and check for an authenticated session.
 2. If none exists, show the login page and sign in with the backend's bearer-token endpoint. Store tokens securely on the device and refresh them as needed.
-3. Show the mobile dashboard and the list of accessible projects.
+3. Show the mobile overview (average score, failed findings, recent runs) and the list of accessible projects. The Verdict design opens on the list.
 4. Select a project to see its overview: project info, API configuration summary, latest Resilience Score, and recent test runs.
 5. Select a test run to see status, Resilience Score, evidence coverage, scenario results, findings, failure timeline, detected resilience behavior, and recommendations.
 6. Select a scenario or finding for details.
 7. View available reports.
-8. Log out. Tokens are revoked and the user returns to the login page.
+8. Choose the design (Pulse or Verdict) and the appearance (System, Light, or Dark) on the Account screen. Both stay on the device.
+9. Log out from the Account screen. Tokens are revoked and the user returns to the login page.
 
 ---
 
@@ -403,7 +404,7 @@ Built as Re-import on the specification page. A re-import saves a new spec versi
 
 ### 2.26 Mobile login and viewing [Done]
 
-Built: everything below, in `Mobile/`. Not built: viewing reports (flow 1.2 step 7). An account that must change its password is sent to the web app. A running run is refreshed by pulling down; there is no polling.
+Built: everything below, in `Mobile/`. Not built: viewing reports (flow 1.2 step 7). An account that must change its password is sent to the web app. A running run is refreshed by pulling down; there is no polling. The app has two designs, Pulse (the default, with Overview, Projects, and Account tabs) and Verdict (no tabs; it opens on the projects), each in light and dark. Both show the same projects, runs, and findings; only Pulse has the overview.
 
 Mobile login
 
@@ -413,14 +414,20 @@ Mobile login
 
 Mobile project viewing
 
-1. Retrieve accessible projects and display them.
-2. Selecting a project shows project info, API configuration summary, recent runs, and latest score.
+1. In Pulse, show the overview of all accessible projects: average score and its line, failed findings, recent runs, and the newest projects.
+2. Retrieve accessible projects and display them.
+3. Selecting a project shows project info, API configuration summary, recent runs, and latest score.
 
 Mobile test result viewing
 
 1. Selecting a run requests its results from the backend.
 2. Display status, score, evidence coverage, scenario results, failure timeline, findings, and recommendations.
-3. Selecting a scenario or finding shows detail. The user can return to the run summary or the project.
+3. Selecting a scenario or finding shows detail. The user can return to the run summary or the project. In Verdict, the failed and degraded findings are stepped through sideways, worst first.
+
+Mobile account
+
+1. The Account screen shows who is signed in, the server address, the Design and Appearance settings, and Sign out.
+2. The settings are saved on the device. Signing out or connecting to another server keeps them.
 
 ### 2.27 Creating and managing user accounts [Done]
 

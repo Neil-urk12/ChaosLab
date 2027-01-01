@@ -1,28 +1,46 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { useColorScheme } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 
-import { useTheme } from '@/constants/theme';
+import { pulse, verdict } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
-import { Notice } from '@/lib/ui';
+import { SettingsProvider, useSettings } from '@/lib/settings';
+import { Notice as PulseNotice } from '@/pulse/ui';
+import { Notice as VerdictNotice } from '@/verdict/ui';
+
+// SettingsProvider hides it once the saved look is known.
+SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const theme = useTheme();
-  const base = useColorScheme() === 'dark' ? DarkTheme : DefaultTheme;
+  return (
+    <SettingsProvider>
+      <SessionProvider>
+        <Navigation />
+      </SessionProvider>
+    </SettingsProvider>
+  );
+}
+
+function Navigation() {
+  const { design, scheme } = useSettings();
+  const theme = design === 'verdict' ? verdict[scheme] : pulse[scheme];
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
     <ThemeProvider
       value={{
         ...base,
-        colors: { ...base.colors, background: theme.background, card: theme.card, text: theme.text, border: theme.border, primary: theme.accent },
+        colors: { ...base.colors, background: theme.background, card: theme.panel, text: theme.text, border: theme.line, primary: theme.ink },
       }}>
-      <SessionProvider>
-        <Screens />
-      </SessionProvider>
+      {/* For the messages below; every screen sets its own. */}
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Screens />
     </ThemeProvider>
   );
 }
 
 function Screens() {
   const { state, server, retry, signOut, changeServer } = useSession();
+  const Notice = useSettings().design === 'verdict' ? VerdictNotice : PulseNotice;
 
   if (state.status === 'loading') return <Notice />;
   if (state.status === 'unreachable')
@@ -47,20 +65,21 @@ function Screens() {
     );
 
   const signedIn = state.status === 'signedIn';
+  // Every screen draws its own header; the native one would cover it. Swiping back still works.
   return (
-    <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+    <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="index" options={{ title: 'Projects' }} />
-        <Stack.Screen name="projects/[id]/index" options={{ title: 'Project' }} />
-        <Stack.Screen name="projects/[id]/runs/[runId]/index" options={{ title: 'Run' }} />
-        <Stack.Screen name="projects/[id]/runs/[runId]/scenarios/[executionId]" options={{ title: 'Scenario' }} />
-        <Stack.Screen name="projects/[id]/runs/[runId]/findings/[findingId]" options={{ title: 'Finding' }} />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="projects/[id]/index" />
+        <Stack.Screen name="projects/[id]/runs/[runId]/index" />
+        <Stack.Screen name="projects/[id]/runs/[runId]/scenarios/[executionId]" />
+        <Stack.Screen name="projects/[id]/runs/[runId]/findings/[findingId]" />
       </Stack.Protected>
       <Stack.Protected guard={state.status === 'connect'}>
-        <Stack.Screen name="connect" options={{ headerShown: false }} />
+        <Stack.Screen name="connect" />
       </Stack.Protected>
       <Stack.Protected guard={state.status === 'signedOut'}>
-        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="login" />
       </Stack.Protected>
     </Stack>
   );

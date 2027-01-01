@@ -7,6 +7,23 @@ by date.
 
 ## [Unreleased]
 
+### Added
+
+- The mobile app got an Overview screen: the average score of the last 30 days with its
+  line, the failed findings that need attention, recent runs, and the newest projects.
+- The mobile app got an Account screen with who is signed in, the server address, and two
+  settings that stay on the device: Design (Pulse or Verdict) and Appearance (System,
+  Light, or Dark). Signing out or changing server kept them.
+
+### Changed
+
+- The mobile app was redesigned. Pulse, the default, has Overview, Projects, and Account
+  tabs, draws the score as a line and each run as a trace with one beat per scenario, and
+  draws the response times of a scenario with the fault marked. Verdict fills the top of
+  each screen with the color of the result, says it in a sentence, and steps through the
+  failed and degraded findings one at a time. Sign out moved from the project list to the
+  Account screen.
+
 ## [0.10.0] - 2026-12-31
 
 ### Added

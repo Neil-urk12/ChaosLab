@@ -2,12 +2,15 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    // Modules tested with `node --test` import each other with a .ts extension, which Node needs and Metro accepts.
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "paths": {
       "@/*": ["./src/*"],
       "@web/*": ["../Frontend/src/lib/*"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  // The client test runs under `node --test` and imports with a .ts extension, which the app build does not allow.
+  // The tests run under `node --test` and use Node's types, which the app does not have.
   "exclude": ["node_modules", "**/*.test.ts"]
 }
