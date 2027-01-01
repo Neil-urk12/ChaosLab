@@ -57,8 +57,10 @@ export function timing(events: Pick<TimelineEvent, 'durationMs'>[]) {
 // its answers differed or some are missing, so that one number would not speak for all of them.
 export function targetAnswer(events: Answer[]): { code: string | null; same: boolean; note: string } {
   const answered = events.filter((event) => event.upstreamStatusCode != null);
-  if (!answered.length)
-    return { code: null, same: false, note: events.every((event) => event.outcomeType === 'SyntheticResponse') ? 'Answered by ChaosLab instead' : 'No answer from the target' };
+  if (!answered.length) {
+    const all = (outcome: Answer['outcomeType']) => events.every((event) => event.outcomeType === outcome);
+    return { code: null, same: false, note: all('SyntheticResponse') ? 'Answered by ChaosLab instead' : all('Dropped') ? 'ChaosLab closed the connection' : 'No answer from the target' };
+  }
   const codes = [...new Set(answered.map((event) => String(event.upstreamStatusCode)))];
   const same = codes.length === 1 && answered.length === events.length;
   const missing = answered.length < events.length ? `${answered.length} of ${events.length} answered` : null;

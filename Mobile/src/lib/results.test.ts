@@ -49,7 +49,8 @@ test("the target's answer is one code only when every request got the same one",
 test('an injected status is never shown as the answer of the target', () => {
   const synthetic = event({ upstreamStatusCode: null, clientStatusCode: 503, outcomeType: 'SyntheticResponse' });
   assert.deepEqual(targetAnswer([synthetic]), { code: null, same: false, note: 'Answered by ChaosLab instead' });
-  assert.equal(targetAnswer([event({ upstreamStatusCode: null, outcomeType: 'Dropped' })]).note, 'No answer from the target');
+  assert.equal(targetAnswer([event({ upstreamStatusCode: null, outcomeType: 'Dropped' })]).note, 'ChaosLab closed the connection');
+  assert.equal(targetAnswer([event({ upstreamStatusCode: null })]).note, 'No answer from the target');
   assert.equal(statusText(synthetic), 'Client saw 503, no status from the target');
   assert.equal(statusText(event({ clientStatusCode: 200, upstreamStatusCode: 500 })), 'Client saw 200, target answered 500');
   assert.equal(statusText(event()), "Client saw 200, the target's own answer");
