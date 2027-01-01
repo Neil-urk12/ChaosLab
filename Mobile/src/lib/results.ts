@@ -95,6 +95,10 @@ export const aboutRecovery = (summary: string, events: Pick<TimelineEvent, 'phas
   summary.includes('still not answering normally') ||
   events.some((event) => event.phase === 'recovery' && summary.includes(`attempt ${event.attemptNo} got`));
 
+// A broken invariant's wording does not say which request broke it: with a read-back in the scenario, it can be that one.
+export const maybeAboutReadBack = (summary: string, events: Pick<TimelineEvent, 'phase'>[]) =>
+  summary.startsWith('A developer invariant was violated') && events.some((event) => event.phase === 'readBack');
+
 // The evaluator judges the last request after the fault: earlier ones can meet a circuit breaker that is still open. A
 // target that rejects it has not recovered, unless no baseline request shows that it accepts the request at all; an
 // answer that was cut short is neither good nor bad.

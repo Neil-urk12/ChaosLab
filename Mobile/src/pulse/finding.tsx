@@ -8,7 +8,7 @@ import { runLabel } from '@web/runs';
 
 import type { Tone } from '@/constants/theme';
 import { endpointOf, evidenceOf, findingSource, resultTone } from '@/lib/describe';
-import { aboutRecovery, lowerFirst, targetAnswer } from '@/lib/results';
+import { aboutRecovery, lowerFirst, maybeAboutReadBack, targetAnswer } from '@/lib/results';
 import { eventsOf, type RunResults } from '@/lib/run';
 
 import { Block, Fields, Heading, LinkRow, Page, Txt, toneColor, usePulse } from './ui';
@@ -40,7 +40,7 @@ export function Finding({ run, finding, problems, here, load }: RunResults & { f
               {findingSource(finding)}
             </Txt>
           </Block>
-          <Phases events={events} tone={resultTone(finding.outcome)} subject={finding.outcome !== 'Passed' && aboutRecovery(finding.summary, events) ? 'recovery' : 'fault'} />
+          <Phases events={events} tone={resultTone(finding.outcome)} subject={subjectOf(finding, events)} />
           <Evidence finding={finding} />
           {finding.recommendation ? (
             <Recommendation {...finding.recommendation} />
@@ -62,10 +62,16 @@ export function Finding({ run, finding, problems, here, load }: RunResults & { f
   );
 }
 
+// The phase a finding is about; null when it can be about a read-back, which has no column of its own.
+function subjectOf({ outcome, summary }: RunFinding, events: TimelineEvent[]) {
+  if (maybeAboutReadBack(summary, events)) return null;
+  return outcome !== 'Passed' && aboutRecovery(summary, events) ? 'recovery' : 'fault';
+}
+
 // What the target answered before, during and after the fault, from the stored requests alone: without a request in
 // the fault phase there is nothing to compare, and a phase without requests is left out. Only the phase that the finding
 // is about, `subject`, has its color.
-function Phases({ events, tone, subject }: { events: TimelineEvent[]; tone: Tone; subject: 'fault' | 'recovery' }) {
+function Phases({ events, tone, subject }: { events: TimelineEvent[]; tone: Tone; subject: 'fault' | 'recovery' | null }) {
   const theme = usePulse();
   const phases = (
     [

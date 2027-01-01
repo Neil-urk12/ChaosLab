@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TimelineEvent } from '@web/api';
 
 import {
-  aboutRecovery, attempts, changeText, countOutcomes, joinWords, midSentence, orMissing, outcomeText, recoveryTone, requestFailed, stages, statusText, targetAnswer, timing,
+  aboutRecovery, attempts, changeText, countOutcomes, joinWords, maybeAboutReadBack, midSentence, orMissing, outcomeText, recoveryTone, requestFailed, stages, statusText, targetAnswer, timing,
   worstFirst,
 } from './results.ts';
 
@@ -88,6 +88,14 @@ test('a recovery is judged on its last request', () => {
   const events = [event({ attemptNo: 2, phase: 'fault' }), event({ attemptNo: 3, phase: 'recovery' })];
   assert.equal(aboutRecovery('The target itself failed during the scenario: attempt 3 got 500 in 12 ms', events), true);
   assert.equal(aboutRecovery('The target itself failed during the scenario: attempt 2 got 500 in 12 ms', events), false);
+});
+
+test('a broken invariant can be about the read-back when the scenario sent one', () => {
+  const broken = 'A developer invariant was violated: the status was 500, allowed: 200';
+  const [fault, readBack] = [event({ phase: 'fault' }), event({ phase: 'readBack' })];
+  assert.equal(maybeAboutReadBack(broken, [fault, readBack]), true);
+  assert.equal(maybeAboutReadBack(broken, [fault]), false);
+  assert.equal(maybeAboutReadBack('The request after the fault got 500 in 12 ms', [fault, readBack]), false);
 });
 
 test('findings are ordered by worst outcome, then by highest severity', () => {
